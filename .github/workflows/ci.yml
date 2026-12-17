@@ -1,23 +1,102 @@
 name: CI
 
 on:
-  pull_request:
-    branches: [master]
+  # Skipped when every changed file is one that can't affect the analysis,
+  # the tests or the package validation: docs, editor settings and the publish
+  # workflow. Version bumps change pubspec.yaml, so the CHANGELOG still gets
+  # validated with them.
   push:
     branches: [master]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
+      - '.vscode/**'
+      - '.github/workflows/publish.yml'
+  pull_request:
+    branches: [master]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+      - '.gitignore'
+      - '.vscode/**'
+      - '.github/workflows/publish.yml'
+  schedule:
+    # Weekly, to catch regressions in new Dart SDK releases.
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
+  analyze:
+    name: Analyze
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v3
+      - uses: actions/checkout@v7
+      - uses: dart-lang/setup-dart@v1
 
-      - name: Set up Dark SDK
-        uses: dart-lang/setup-dart@v1
-
-      - name: Pub Get
+      - name: Install dependencies
         run: dart pub get
 
-      - name: Test
-        run: dart test
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Analyze
+        run: dart analyze --fatal-infos
+
+      - name: Validate package
+        run: dart pub publish --dry-run
+
+  test-vm:
+    name: Test VM (${{ matrix.os }}, Dart ${{ matrix.sdk }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        sdk: [stable]
+        include:
+          # Lowest supported SDK.
+          - os: ubuntu-latest
+            sdk: '3.8'
+          - os: ubuntu-latest
+            sdk: beta
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+
+      - name: Install dependencies
+        run: dart pub get
+
+      - name: Run tests
+        run: dart test --platform vm
+
+  test-web:
+    name: Test web (${{ matrix.compiler }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - compiler: dart2js
+          # Compiling the tables to WebAssembly takes minutes for each test
+          # file, so only the main one runs.
+          - compiler: dart2wasm
+            tests: test/cube_test.dart
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dart-lang/setup-dart@v1
+
+      - name: Install dependencies
+        run: dart pub get
+
+      - name: Run tests
+        run: dart test --platform chrome --compiler ${{ matrix.compiler }} ${{ matrix.tests }}

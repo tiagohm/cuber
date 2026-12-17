@@ -9,7 +9,7 @@ enum Edge {
   /// Up-Left edge.
   upLeft,
 
-  /// Up-Down edge.
+  /// Up-Bottom edge.
   upBottom,
 
   /// Down-Right edge.

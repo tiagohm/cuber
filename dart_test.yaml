@@ -1,0 +1,3 @@
+# The tests that solve many cubes are slower in browsers, mostly when compiled
+# to JavaScript.
+timeout: 4x

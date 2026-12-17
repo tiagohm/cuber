@@ -1,0 +1,22 @@
+# Publishes the package to pub.dev when a version tag without a `v` prefix
+# (e.g. `1.0.0`) is pushed.
+#
+# Requires automated publishing to be enabled on pub.dev
+# (https://pub.dev/packages/cuber/admin), for this repository and the
+# `{{version}}` tag pattern.
+# See https://dart.dev/tools/pub/automated-publishing.
+
+name: Publish
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+*'
+
+jobs:
+  publish:
+    permissions:
+      id-token: write # Required to authenticate with pub.dev using OIDC.
+    uses: dart-lang/setup-dart/.github/workflows/publish.yml@v1
+    with:
+      use-flutter: false

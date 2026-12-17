@@ -1,31 +1,29 @@
 import 'dart:collection';
+import 'dart:math';
 
-import 'package:cuber/src/color.dart';
 import 'package:cuber/src/cube.dart';
+import 'package:cuber/src/list_equals.dart';
 import 'package:cuber/src/move.dart';
-import 'package:equatable/equatable.dart';
 
-/// A [List] of [Move]s.
-class Algorithm extends Equatable with ListMixin<Move> implements List<Move> {
-  final List<Move> _moves;
-
+/// An unmodifiable [List] of [Move]s.
+///
+/// Two algorithms are equal if they have the same moves, in the same order.
+final class Algorithm with ListMixin<Move> {
   /// Creates an instance of [Algorithm] class.
-  const Algorithm({
-    List<Move> moves = const [],
-  }) : _moves = moves;
-
-  /// Creates an empty instance of [Algorithm] class.
-  static const empty = Algorithm();
+  const Algorithm({List<Move> moves = const []}) : _moves = moves;
 
   /// Parses an [Algorithm] from [String].
+  ///
+  /// Spaces, parentheses and brackets are ignored.
+  /// Throws an [ArgumentError] if the [text] has an invalid move.
   factory Algorithm.parse(String text) {
-    const ignoreChars = ' ()[]';
+    const ignoredChars = ' ()[]';
     final moves = <Move>[];
 
     for (var i = 0; i < text.length; i++) {
       final c = text[i];
 
-      if (ignoreChars.contains(c)) continue;
+      if (ignoredChars.contains(c)) continue;
 
       if (i + 1 < text.length && (text[i + 1] == "'" || text[i + 1] == '2')) {
         moves.add(Move.parse(c + text[++i]));
@@ -37,22 +35,19 @@ class Algorithm extends Equatable with ListMixin<Move> implements List<Move> {
     return Algorithm(moves: moves);
   }
 
-  /// Generates an [Algorithm] with [n] random moves.
-  factory Algorithm.scramble({
-    int n = 20,
-  }) {
+  /// Generates an [Algorithm] with [n] random moves, using [random] as the
+  /// source of randomness if given.
+  ///
+  /// Consecutive moves never turn the same face.
+  factory Algorithm.scramble({int n = 20, Random? random}) {
     final moves = <Move>[];
-    const colors = Color.values;
 
-    var move = Move.random();
-    moves.add(move);
-
-    for (var i = 1; i < n; i++) {
-      final a = move;
+    for (var i = 0; i < n; i++) {
+      Move move;
 
       do {
-        move = Move.random();
-      } while (move.color == a.color || move.color == colors[a.color.index]);
+        move = Move.random(random);
+      } while (moves.isNotEmpty && move.color == moves.last.color);
 
       moves.add(move);
     }
@@ -60,25 +55,36 @@ class Algorithm extends Equatable with ListMixin<Move> implements List<Move> {
     return Algorithm(moves: moves);
   }
 
+  final List<Move> _moves;
+
+  /// An [Algorithm] without moves.
+  static const empty = Algorithm();
+
   /// Number of [Move]s.
   @override
   int get length => _moves.length;
+
+  @override
+  set length(int newLength) => throw UnsupportedError('The algorithm is read-only');
 
   /// Returns the [Move] at the given [index].
   @override
   Move operator [](int index) => _moves[index];
 
-  /// Aplies [n] times the [Algorithm] to [cube].
-  Cube apply(
-    Cube cube, {
-    int n = 1,
-    void Function(Cube cube, Move move, int step, int total)? onProgress,
-  }) {
-    for (var i = 0, c = 1; i < n; i++) {
-      for (var k = 0; k < length; k++, c++) {
-        final move = this[k];
+  @override
+  void operator []=(int index, Move value) => throw UnsupportedError('The algorithm is read-only');
+
+  /// The [Algorithm]'s moves.
+  List<Move> get moves => List.unmodifiable(_moves);
+
+  /// Applies [n] times the [Algorithm] to [cube].
+  Cube apply(Cube cube, {int n = 1, void Function(Cube cube, Move move, int step, int total)? onProgress}) {
+    final total = length * n;
+
+    for (var i = 0, step = 1; i < n; i++) {
+      for (final move in _moves) {
         cube = cube.move(move);
-        onProgress?.call(cube, move, c, length * n);
+        onProgress?.call(cube, move, step++, total);
       }
     }
 
@@ -86,20 +92,11 @@ class Algorithm extends Equatable with ListMixin<Move> implements List<Move> {
   }
 
   @override
+  bool operator ==(Object other) => other is Algorithm && listEquals(_moves, other._moves);
+
+  @override
+  int get hashCode => Object.hashAll(_moves);
+
+  @override
   String toString() => _moves.join(' ');
-
-  @override
-  void operator []=(int index, Move value) {
-    throw UnimplementedError('The algorithm is read-only');
-  }
-
-  @override
-  set length(int newLength) =>
-      throw UnimplementedError('The algorithm is read-only');
-
-  /// The [Algorithm]'s moves.
-  List<Move> get moves => List.unmodifiable(_moves);
-
-  @override
-  List<Object> get props => [_moves];
 }

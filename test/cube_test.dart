@@ -1,7 +1,11 @@
-import 'dart:io';
+import 'dart:convert';
+import 'dart:math';
 
 import 'package:cuber/cuber.dart';
 import 'package:test/test.dart';
+
+/// Whether the tests are running in a browser.
+const _isWeb = bool.fromEnvironment('dart.library.js_interop');
 
 void main() {
   test('solved cube instance is ok', () {
@@ -18,8 +22,7 @@ void main() {
     expect(cube.computeUpRightFrontToDownLeftFront(), 0);
     expect(cube.computeUpRightToBottomRight(), 0);
     expect(cube.isOk, true);
-    expect(cube.definition,
-        'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB');
+    expect(cube.definition, 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB');
   });
 
   test('parse solved cube input is equals to solved cube', () {
@@ -27,7 +30,7 @@ void main() {
     final cube = Cube.from(input);
     expect(cube.isSolved, true);
     expect(cube.isOk, true);
-    print(cube.prettyDefinition);
+    expect(cube, Cube.solved);
   });
 
   test('parse random cube input is not equals to solved cube', () {
@@ -35,7 +38,7 @@ void main() {
     final cube = Cube.from(input);
     expect(cube.isSolved, false);
     expect(cube.isOk, true);
-    print(cube.prettyDefinition);
+    expect(cube.definition, input);
   });
 
   test('solved cube solution is empty', () {
@@ -44,10 +47,7 @@ void main() {
   });
 
   test('valid random cube solutions', () {
-    expectSolution(
-      'UUUUUUUUUFFFRRRRRRLLLFFFFFFDDDDDDDDDBBBLLLLLLRRRBBBBBB',
-      'U',
-    );
+    expectSolution('UUUUUUUUUFFFRRRRRRLLLFFFFFFDDDDDDDDDBBBLLLLLLRRRBBBBBB', 'U');
     expectSolution(
       'BBURUDBFUFFFRRFUUFLULUFUDLRRDBBDBDBLUDDFLLRRBRLLLBRDDF',
       "B U' L' D' R' D' L2 D' L F' L' D F2 R2 U R2 B2 U2 L2 F2 D'",
@@ -450,21 +450,37 @@ void main() {
     );
   });
 
-  test('multiple solutions', () async {
-    final cube =
-        Cube.from('BLRRULDLRFDDBRFLFRFFUBFULRDBBFUDRFRBLDRULDUFUBBDDBLUUL');
+  test('multiple solutions', () {
+    final cube = Cube.from('BLRRULDLRFDDBRFLFRFFUBFULRDBBFUDRFRBLDRULDUFUBBDDBLUUL');
 
-    expect(
-      cube.solveDeeply().map((s) => '$s'),
-      emitsInOrder(
-        const [
-          "U D R F U D2 R' U F' U' B' L2 U L2 U' R2 U2 B2 L2 U F2",
-          "R' B D B2 L D F' L' F2 D L B2 U' B2 U' L2 D' L2 B2 D'",
-          "D2 F D' L U' F D2 B U' F2 L F' D' F2 R2 B2 L2 U' F2",
-          "R' B U2 B2 U R2 D2 R2 F U2 D' B2 R' U F2 U' F2 U'",
-        ],
-      ),
-    );
+    const solutions = [
+      "U D R F U D2 R' U F' U' B' L2 U L2 U' R2 U2 B2 L2 U F2",
+      "R' B D B2 L D F' L' F2 D L B2 U' B2 U' L2 D' L2 B2 D'",
+      "D2 F D' L U' F D2 B U' F2 L F' D' F2 R2 B2 L2 U' F2",
+      "R' B U2 B2 U R2 D2 R2 F U2 D' B2 R' U F2 U' F2 U'",
+    ];
+
+    // The last one takes about 10 seconds on the VM, and longer in browsers.
+    const count = _isWeb ? 3 : 4;
+
+    expect(cube.solveDeeply().take(count).map((s) => '$s'), emitsInOrder([...solutions.take(count), emitsDone]));
+  });
+
+  test('solutions are found in less moves and more time', () async {
+    final cube = Cube.from('BLRRULDLRFDDBRFLFRFFUBFULRDBBFUDRFRBLDRULDUFUBBDDBLUUL');
+    final solutions = await cube.solveDeeply().take(3).toList();
+
+    expect([for (final s in solutions) s.length], [21, 20, 19]);
+    expect(solutions[0].elapsedTime, lessThanOrEqualTo(solutions[1].elapsedTime));
+    expect(solutions[1].elapsedTime, lessThanOrEqualTo(solutions[2].elapsedTime));
+
+    for (final s in solutions) {
+      expect(s.algorithm.apply(cube), Cube.solved);
+      // The elapsed time isn't part of the equality.
+      expect(s, Solution(algorithm: s.algorithm));
+    }
+
+    expect(await Cube.solved.solveDeeply().toList(), isEmpty);
   });
 
   test('solve pattern', () {
@@ -527,200 +543,106 @@ void main() {
 
   test('predefinied patterns', () {
     expect(Cube.checkerboard.isOk, true);
-    expect(
-      Cube.checkerboard.solve().toString(),
-      "F' R L' F2 U D' R2 F' B R' U R2 L2 F2 B2 D B2 D2 B2 U2",
-    );
+    expect(Cube.checkerboard.solve().toString(), "F' R L' F2 U D' R2 F' B R' U R2 L2 F2 B2 D B2 D2 B2 U2");
 
     expect(Cube.wire.isOk, true);
-    expect(
-      Cube.wire.solve().toString(),
-      "R L U2 R L F2 U' D' F2 B2 R2 U D F2",
-    );
+    expect(Cube.wire.solve().toString(), "R L U2 R L F2 U' D' F2 B2 R2 U D F2");
 
     expect(Cube.spiral.isOk, true);
-    expect(
-      Cube.spiral.solve().toString(),
-      "R2 L U F D2 B R' U2 L' U B' R2 U2 R2 D' B2 U F2 U' B2 U",
-    );
+    expect(Cube.spiral.solve().toString(), "R2 L U F D2 B R' U2 L' U B' R2 U2 R2 D' B2 U F2 U' B2 U");
 
     expect(Cube.stripes.isOk, true);
-    expect(
-      Cube.stripes.solve().toString(),
-      "R L' F U D' L2 B2 L F B' U' F2 D F2 B2 U B2 R2 F2 D",
-    );
+    expect(Cube.stripes.solve().toString(), "R L' F U D' L2 B2 L F B' U' F2 D F2 B2 U B2 R2 F2 D");
 
     expect(Cube.crossOne.isOk, true);
-    expect(
-      Cube.crossOne.solve().toString(),
-      'U R2 L2 F2 U2 D2 R2 L2 B2 U D2',
-    );
+    expect(Cube.crossOne.solve().toString(), 'U R2 L2 F2 U2 D2 R2 L2 B2 U D2');
 
     expect(Cube.crossTwo.isOk, true);
-    expect(
-      Cube.crossTwo.solve().toString(),
-      'R U2 F2 B2 U2 F2 B2 R L2 U F2 B2 U2 R2 L2 D F2 B2',
-    );
+    expect(Cube.crossTwo.solve().toString(), 'R U2 F2 B2 U2 F2 B2 R L2 U F2 B2 U2 R2 L2 D F2 B2');
 
     expect(Cube.cubeInCube.isOk, true);
-    expect(
-      Cube.cubeInCube.solve().toString(),
-      "U' B2 D' F' L F' L F' L D B2 U' F2 R2 U2",
-    );
+    expect(Cube.cubeInCube.solve().toString(), "U' B2 D' F' L F' L F' L D B2 U' F2 R2 U2");
 
     expect(Cube.cubeInCubeInCube.isOk, true);
-    expect(
-      Cube.cubeInCubeInCube.solve().toString(),
-      "U R D B R2 F2 R L2 B2 D B' R2 D2 R2 D' L2 F2 U' B2 D' F2",
-    );
+    expect(Cube.cubeInCubeInCube.solve().toString(), "U R D B R2 F2 R L2 B2 D B' R2 D2 R2 D' L2 F2 U' B2 D' F2");
 
     expect(Cube.anaconda.isOk, true);
-    expect(
-      Cube.anaconda.solve().toString(),
-      "R B U' R' U' B2 U L B L' U B2 U' B2 U' L2 U' L2 U' B2",
-    );
+    expect(Cube.anaconda.solve().toString(), "R B U' R' U' B2 U L B L' U B2 U' B2 U' L2 U' L2 U' B2");
 
     expect(Cube.python.isOk, true);
-    expect(
-      Cube.python.solve().toString(),
-      "U R U F' L2 F U' R' F2 U' F2 U L2 U' F2 D L2 D'",
-    );
+    expect(Cube.python.solve().toString(), "U R U F' L2 F U' R' F2 U' F2 U L2 U' F2 D L2 D'");
 
     expect(Cube.twister.isOk, true);
-    expect(
-      Cube.twister.solve().toString(),
-      "U' F2 U R' U2 R F' R2 F' U2 R2 F2 R2 U2 F2 R2 U' F2 U",
-    );
+    expect(Cube.twister.solve().toString(), "U' F2 U R' U2 R F' R2 F' U2 R2 F2 R2 U2 F2 R2 U' F2 U");
 
     expect(Cube.tetris.isOk, true);
-    expect(
-      Cube.tetris.solve().toString(),
-      "U D F B R L F2 R2 F2 R2 U' D' R2 F2 L2 B2",
-    );
+    expect(Cube.tetris.solve().toString(), "U D F B R L F2 R2 F2 R2 U' D' R2 F2 L2 B2");
 
     expect(Cube.chickenFeet.isOk, true);
-    expect(
-      Cube.chickenFeet.solve().toString(),
-      "R B2 U2 L' F' U D R' L' F' L2 F2 D R2 F2 U B2 D L2 U'",
-    );
+    expect(Cube.chickenFeet.solve().toString(), "R B2 U2 L' F' U D R' L' F' L2 F2 D R2 F2 U B2 D L2 U'");
 
     expect(Cube.fourSpots.isOk, true);
-    expect(
-      Cube.fourSpots.solve().toString(),
-      "U R2 L2 U D' F2 B2 D'",
-    );
+    expect(Cube.fourSpots.solve().toString(), "U R2 L2 U D' F2 B2 D'");
 
     expect(Cube.sixSpots.isOk, true);
-    expect(
-      Cube.sixSpots.solve().toString(),
-      "U D F B R L U2 L2 F2 R2 D2 L2 B2 U' D' F2",
-    );
+    expect(Cube.sixSpots.solve().toString(), "U D F B R L U2 L2 F2 R2 D2 L2 B2 U' D' F2");
 
     expect(Cube.sixTs.isOk, true);
-    expect(
-      Cube.sixTs.solve().toString(),
-      "U D F2 R2 U D' L2 B2 D2",
-    );
+    expect(Cube.sixTs.solve().toString(), "U D F2 R2 U D' L2 B2 D2");
   });
 
   test('scrambled cube', () {
-    final cube = Cube.scrambled();
-    print(cube.definition);
+    final cube = Cube.scrambled(random: Random(42));
+    expect(cube, Cube.scrambled(random: Random(42)));
+    expect(cube, isNot(Cube.scrambled(random: Random(43))));
     expect(cube.isOk, true);
-    expect(cube.solve()!.algorithm.length, greaterThan(16));
+    expect(cube.isSolved, false);
+
+    final solution = cube.solve()!;
+    expect(solution.length, inInclusiveRange(1, Solver.defaultMaxDepth));
+    expect(solution.algorithm.apply(cube), Cube.solved);
+
+    expect(Cube.scrambled(n: 0), Cube.solved);
+    expect(Cube.scrambled().isOk, true);
   });
 
   group('move', () {
     const c = Cube.solved;
 
     test('up', () async {
-      expect(
-        c.move(Move.up).definition,
-        'UUUUUUUUUBBBRRRRRRRRRFFFFFFDDDDDDDDDFFFLLLLLLLLLBBBBBB',
-      );
-      expect(
-        c.move(Move.upInv).definition,
-        'UUUUUUUUUFFFRRRRRRLLLFFFFFFDDDDDDDDDBBBLLLLLLRRRBBBBBB',
-      );
-      expect(
-        c.move(Move.upDouble).definition,
-        'UUUUUUUUULLLRRRRRRBBBFFFFFFDDDDDDDDDRRRLLLLLLFFFBBBBBB',
-      );
+      expect(c.move(Move.up).definition, 'UUUUUUUUUBBBRRRRRRRRRFFFFFFDDDDDDDDDFFFLLLLLLLLLBBBBBB');
+      expect(c.move(Move.upInv).definition, 'UUUUUUUUUFFFRRRRRRLLLFFFFFFDDDDDDDDDBBBLLLLLLRRRBBBBBB');
+      expect(c.move(Move.upDouble).definition, 'UUUUUUUUULLLRRRRRRBBBFFFFFFDDDDDDDDDRRRLLLLLLFFFBBBBBB');
     });
 
     test('right', () async {
-      expect(
-        c.move(Move.right).definition,
-        'UUFUUFUUFRRRRRRRRRFFDFFDFFDDDBDDBDDBLLLLLLLLLUBBUBBUBB',
-      );
-      expect(
-        c.move(Move.rightInv).definition,
-        'UUBUUBUUBRRRRRRRRRFFUFFUFFUDDFDDFDDFLLLLLLLLLDBBDBBDBB',
-      );
-      expect(
-        c.move(Move.rightDouble).definition,
-        'UUDUUDUUDRRRRRRRRRFFBFFBFFBDDUDDUDDULLLLLLLLLFBBFBBFBB',
-      );
+      expect(c.move(Move.right).definition, 'UUFUUFUUFRRRRRRRRRFFDFFDFFDDDBDDBDDBLLLLLLLLLUBBUBBUBB');
+      expect(c.move(Move.rightInv).definition, 'UUBUUBUUBRRRRRRRRRFFUFFUFFUDDFDDFDDFLLLLLLLLLDBBDBBDBB');
+      expect(c.move(Move.rightDouble).definition, 'UUDUUDUUDRRRRRRRRRFFBFFBFFBDDUDDUDDULLLLLLLLLFBBFBBFBB');
     });
 
     test('front', () async {
-      expect(
-        c.move(Move.front).definition,
-        'UUUUUULLLURRURRURRFFFFFFFFFRRRDDDDDDLLDLLDLLDBBBBBBBBB',
-      );
-      expect(
-        c.move(Move.frontInv).definition,
-        'UUUUUURRRDRRDRRDRRFFFFFFFFFLLLDDDDDDLLULLULLUBBBBBBBBB',
-      );
-      expect(
-        c.move(Move.frontDouble).definition,
-        'UUUUUUDDDLRRLRRLRRFFFFFFFFFUUUDDDDDDLLRLLRLLRBBBBBBBBB',
-      );
+      expect(c.move(Move.front).definition, 'UUUUUULLLURRURRURRFFFFFFFFFRRRDDDDDDLLDLLDLLDBBBBBBBBB');
+      expect(c.move(Move.frontInv).definition, 'UUUUUURRRDRRDRRDRRFFFFFFFFFLLLDDDDDDLLULLULLUBBBBBBBBB');
+      expect(c.move(Move.frontDouble).definition, 'UUUUUUDDDLRRLRRLRRFFFFFFFFFUUUDDDDDDLLRLLRLLRBBBBBBBBB');
     });
 
     test('down', () async {
-      expect(
-        c.move(Move.down).definition,
-        'UUUUUUUUURRRRRRFFFFFFFFFLLLDDDDDDDDDLLLLLLBBBBBBBBBRRR',
-      );
-      expect(
-        c.move(Move.downInv).definition,
-        'UUUUUUUUURRRRRRBBBFFFFFFRRRDDDDDDDDDLLLLLLFFFBBBBBBLLL',
-      );
-      expect(
-        c.move(Move.downDouble).definition,
-        'UUUUUUUUURRRRRRLLLFFFFFFBBBDDDDDDDDDLLLLLLRRRBBBBBBFFF',
-      );
+      expect(c.move(Move.down).definition, 'UUUUUUUUURRRRRRFFFFFFFFFLLLDDDDDDDDDLLLLLLBBBBBBBBBRRR');
+      expect(c.move(Move.downInv).definition, 'UUUUUUUUURRRRRRBBBFFFFFFRRRDDDDDDDDDLLLLLLFFFBBBBBBLLL');
+      expect(c.move(Move.downDouble).definition, 'UUUUUUUUURRRRRRLLLFFFFFFBBBDDDDDDDDDLLLLLLRRRBBBBBBFFF');
     });
 
     test('left', () async {
-      expect(
-        c.move(Move.left).definition,
-        'BUUBUUBUURRRRRRRRRUFFUFFUFFFDDFDDFDDLLLLLLLLLBBDBBDBBD',
-      );
-      expect(
-        c.move(Move.leftInv).definition,
-        'FUUFUUFUURRRRRRRRRDFFDFFDFFBDDBDDBDDLLLLLLLLLBBUBBUBBU',
-      );
-      expect(
-        c.move(Move.leftDouble).definition,
-        'DUUDUUDUURRRRRRRRRBFFBFFBFFUDDUDDUDDLLLLLLLLLBBFBBFBBF',
-      );
+      expect(c.move(Move.left).definition, 'BUUBUUBUURRRRRRRRRUFFUFFUFFFDDFDDFDDLLLLLLLLLBBDBBDBBD');
+      expect(c.move(Move.leftInv).definition, 'FUUFUUFUURRRRRRRRRDFFDFFDFFBDDBDDBDDLLLLLLLLLBBUBBUBBU');
+      expect(c.move(Move.leftDouble).definition, 'DUUDUUDUURRRRRRRRRBFFBFFBFFUDDUDDUDDLLLLLLLLLBBFBBFBBF');
     });
 
     test('bottom', () async {
-      expect(
-        c.move(Move.bottom).definition,
-        'RRRUUUUUURRDRRDRRDFFFFFFFFFDDDDDDLLLULLULLULLBBBBBBBBB',
-      );
-      expect(
-        c.move(Move.bottomInv).definition,
-        'LLLUUUUUURRURRURRUFFFFFFFFFDDDDDDRRRDLLDLLDLLBBBBBBBBB',
-      );
-      expect(
-        c.move(Move.bottomDouble).definition,
-        'DDDUUUUUURRLRRLRRLFFFFFFFFFDDDDDDUUURLLRLLRLLBBBBBBBBB',
-      );
+      expect(c.move(Move.bottom).definition, 'RRRUUUUUURRDRRDRRDFFFFFFFFFDDDDDDLLLULLULLULLBBBBBBBBB');
+      expect(c.move(Move.bottomInv).definition, 'LLLUUUUUURRURRURRUFFFFFFFFFDDDDDDRRRDLLDLLDLLBBBBBBBBB');
+      expect(c.move(Move.bottomDouble).definition, 'DDDUUUUUURRLRRLRRLFFFFFFFFFDDDDDDUUURLLRLLRLLBBBBBBBBB');
     });
   });
 
@@ -731,21 +653,164 @@ void main() {
   });
 
   test('svg', () {
-    const cube = Cube.solved;
+    int count(String svg, String text) => text.allMatches(svg).length;
 
-    for (var a = 0; a < 4; a++) {
-      for (var b = 0; b < 4; b++) {
-        for (var c = 0; c < 4; c++) {
-          final ra = Rotation(axis: Axis.x, n: a);
-          final rb = Rotation(axis: Axis.y, n: b);
-          final rc = Rotation(axis: Axis.z, n: c);
+    final svg = Cube.solved.svg();
+    expect(svg, startsWith('<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1024" height="1024"'));
+    expect(svg, endsWith('</svg>'));
+    expect(count(svg, '<polygon '), 30);
+    // The up, right and front faces are the visible ones.
+    expect(count(svg, 'fill="#FFFF00"'), 9);
+    expect(count(svg, 'fill="#FF9800"'), 9);
+    expect(count(svg, 'fill="#4CAF50"'), 9);
 
-          File('./cube.$ra.$rb.$rc.svg').writeAsStringSync(
-            cube.svg(orientation: [ra, rb, rc]),
-          );
-        }
-      }
+    // After X, they show the front, right and down colors.
+    final rotated = Cube.solved.svg(width: 64, height: 32, orientation: const [Rotation.x()]);
+    expect(rotated, contains(' width="64" height="32"'));
+    expect(count(rotated, 'fill="#4CAF50"'), 9);
+    expect(count(rotated, 'fill="#FF9800"'), 9);
+    expect(count(rotated, 'fill="#FFFFFF"'), 9);
+
+    final custom = Cube.solved.svg(colors: const {Color.up: 'red'});
+    expect(count(custom, 'fill="red"'), 9);
+    expect(count(custom, 'fill="#FFFF00"'), 0);
+    expect(count(custom, 'fill="#FF9800"'), 9);
+
+    expect(Cube.checkerboard.svg(), isNot(svg));
+  });
+
+  test('solutions solve the cube', () {
+    for (final cube in [Cube.checkerboard, Cube.anaconda, Cube.tetris, Cube.feliksZemdegs422, Cube.yushengDu347]) {
+      final solution = cube.solve()!;
+      expect(solution.isNotEmpty, true);
+      expect(solution.length, solution.algorithm.length);
+      expect(solution.algorithm.apply(cube), Cube.solved);
     }
+  });
+
+  test('no solution within the maximum depth', () {
+    expect(Cube.checkerboard.solve(maxDepth: 5), isNull);
+    expect(Cube.solved.move(Move.up).solve(maxDepth: 1).toString(), "U'");
+  });
+
+  test('invalid cubes are not solved', () {
+    // A single edge flipped.
+    final cube = Cube.fromJson({
+      ...Cube.solved.toJson(),
+      'eo': [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    });
+
+    expect(cube.isNotOk, true);
+    expect(cube.solve(), isNull);
+  });
+
+  test('verify', () {
+    expect(Cube.solved.verify(), CubeStatus.ok);
+    expect(Cube.checkerboard.verify(), CubeStatus.ok);
+
+    CubeStatus verify(String key, List<int> value) => Cube.fromJson({...Cube.solved.toJson(), key: value}).verify();
+
+    expect(verify('ep', [0, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]), CubeStatus.missingEdge);
+    expect(verify('eo', [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), CubeStatus.twistedEdge);
+    expect(verify('cp', [0, 0, 2, 3, 4, 5, 6, 7]), CubeStatus.missingCorner);
+    expect(verify('co', [1, 0, 0, 0, 0, 0, 0, 0]), CubeStatus.twistedCorner);
+    expect(verify('ep', [1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]), CubeStatus.parityError);
+  });
+
+  test('json', () {
+    for (final cube in [Cube.solved, Cube.checkerboard, Cube.feliksZemdegs422]) {
+      final json = cube.toJson();
+      expect(json.keys, ['cp', 'co', 'ep', 'eo']);
+      expect(Cube.fromJson(json), cube);
+      expect(Cube.fromJson(jsonDecode(jsonEncode(json)) as Map<String, dynamic>), cube);
+    }
+
+    // The cube can't be changed through its json.
+    final json = Cube.checkerboard.toJson();
+    (json['co'] as List<int>)[0] = 2;
+    (json['eo'] as List<int>)[0] = 1;
+    expect(Cube.checkerboard.isOk, true);
+    expect(Cube.checkerboard.toJson(), isNot(json));
+  });
+
+  test('equality', () {
+    const definition = 'DRLUUBFBRBLURRLRUBLRDDFDLFUFUFFDBRDUBRUFLLFDDBFLUBLRBD';
+    final a = Cube.from(definition);
+    final b = Cube.from(definition);
+
+    expect(identical(a, b), false);
+    expect(a, b);
+    expect(a.hashCode, b.hashCode);
+    expect(a, isNot(Cube.solved));
+    expect(a, isNot(a.move(Move.up)));
+    expect(a.move(Move.up).move(Move.upInv), a);
+    expect(a.move(Move.right).move(Move.right), a.move(Move.rightDouble));
+    expect({a, b, Cube.solved, Cube.from(Cube.solved.definition)}, hasLength(2));
+  });
+
+  test('definition', () {
+    const definition = 'DRLUUBFBRBLURRLRUBLRDDFDLFUFUFFDBRDUBRUFLLFDDBFLUBLRBD';
+    final cube = Cube.from(definition);
+
+    expect(cube.definition, definition);
+    expect(cube.toString(), definition);
+    expect(cube.colors, [for (final letter in definition.split('')) Color.of(letter)]);
+    expect(Cube.of(cube.colors), cube);
+    expect(cube.prettyDefinition, contains('|**D**R**L**|'));
+    expect(() => Cube.from('UUU'), throwsArgumentError);
+    expect(() => Cube.from(definition.replaceFirst('D', 'X')), throwsArgumentError);
+    expect(() => Cube.of(const [Color.up]), throwsArgumentError);
+  });
+
+  test('inverse and multiply', () {
+    final cube = Cube.feliksZemdegs422;
+
+    expect(cube.inverse().multiply(cube), Cube.solved);
+    expect(cube.multiply(cube.inverse()), Cube.solved);
+    expect(cube.inverse().inverse(), cube);
+    expect(Cube.solved.multiply(cube), cube);
+    expect(cube.multiply(Cube.solved), cube);
+    expect(cube.multiply(Cube.solved.move(Move.front)), cube.move(Move.front));
+  });
+
+  test('coordinates', () {
+    final cube = Cube.feliksZemdegs422;
+    const solved = Cube.solved;
+
+    expect(solved.twist(cube.computeTwist()).computeTwist(), cube.computeTwist());
+    expect(solved.flip(cube.computeFlip()).computeFlip(), cube.computeFlip());
+    expect(
+      solved.frontRightToBottomRight(cube.computeFrontRightToBottomRight()).computeFrontRightToBottomRight(),
+      cube.computeFrontRightToBottomRight(),
+    );
+    expect(
+      solved
+          .upRightFrontToDownLeftFront(cube.computeUpRightFrontToDownLeftFront())
+          .computeUpRightFrontToDownLeftFront(),
+      cube.computeUpRightFrontToDownLeftFront(),
+    );
+    expect(
+      solved.upRightToDownFront(cube.computeUpRightToDownFront()).computeUpRightToDownFront(),
+      cube.computeUpRightToDownFront(),
+    );
+    expect(
+      solved.upRightToUpLeft(cube.computeUpRightToUpLeft()).computeUpRightToUpLeft(),
+      cube.computeUpRightToUpLeft(),
+    );
+    expect(
+      solved.upBottomToDownFront(cube.computeUpBottomToDownFront()).computeUpBottomToDownFront(),
+      cube.computeUpBottomToDownFront(),
+    );
+
+    // The four coordinates that tell the whole cube.
+    expect(
+      solved
+          .twist(cube.computeTwist())
+          .flip(cube.computeFlip())
+          .upRightFrontToDownLeftBottom(cube.computeUpRightFrontToDownLeftBottom())
+          .upRightToBottomRight(cube.computeUpRightToBottomRight()),
+      cube,
+    );
   });
 
   test('feliksZemdegs422', () async {
@@ -759,19 +824,12 @@ void main() {
   });
 }
 
-void expectSolution(
-  String definition,
-  solution,
-) {
+void expectSolution(String definition, Object solution) {
   final cube = Cube.from(definition);
   expect(cube.solve().toString(), solution);
 }
 
-void expectPatternSolution(
-  String from,
-  String to,
-  solution,
-) {
+void expectPatternSolution(String from, String to, Object solution) {
   final a = Cube.from(from);
   final b = Cube.from(to);
   final p = a.patternize(b);

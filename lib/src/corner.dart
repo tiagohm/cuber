@@ -3,10 +3,10 @@ enum Corner {
   /// Up-Right-Front corner.
   upRightFront,
 
-  /// Up-Left-Front corner.
+  /// Up-Front-Left corner.
   upFrontLeft,
 
-  /// Up-Lefy-Bottom corner.
+  /// Up-Left-Bottom corner.
   upLeftBottom,
 
   /// Up-Right-Bottom corner.

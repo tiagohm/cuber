@@ -1,7 +1,18 @@
-import 'package:cuber/cuber.dart';
-import 'package:cuber/src/other_tables/cornerMoveTable.dart';
-import 'package:cuber/src/other_tables/edgeMoveTable.dart';
-import 'package:equatable/equatable.dart';
+import 'dart:math';
+
+import 'package:cuber/src/algorithm.dart';
+import 'package:cuber/src/color.dart';
+import 'package:cuber/src/corner.dart';
+import 'package:cuber/src/edge.dart';
+import 'package:cuber/src/facelet.dart';
+import 'package:cuber/src/kociemba_solver.dart';
+import 'package:cuber/src/list_equals.dart';
+import 'package:cuber/src/move.dart';
+import 'package:cuber/src/rotation.dart';
+import 'package:cuber/src/solution.dart';
+import 'package:cuber/src/solver.dart';
+import 'package:cuber/src/tables/corner_move_table.dart';
+import 'package:cuber/src/tables/edge_move_table.dart';
 
 const _cornerFacelet = [
   [Facelet.u9, Facelet.r1, Facelet.f3],
@@ -77,7 +88,11 @@ enum CubeStatus {
 }
 
 /// The Rubik's [Cube].
-class Cube extends Equatable {
+///
+/// A cube is immutable: the methods that change it return another cube.
+/// Two cubes are equal if their corners and edges are in the same places, with
+/// the same orientations.
+final class Cube {
   /// Corner permutation.
   final List<Corner> _cp;
 
@@ -121,10 +136,10 @@ class Cube extends Equatable {
     List<int> co = const [0, 0, 0, 0, 0, 0, 0, 0],
     List<Edge> ep = _defaultEdgePositions,
     List<int> eo = const [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  })  : _cp = cp,
-        _co = co,
-        _ep = ep,
-        _eo = eo;
+  }) : _cp = cp,
+       _co = co,
+       _ep = ep,
+       _eo = eo;
 
   /// The solved [Cube].
   static const solved = Cube._();
@@ -138,9 +153,7 @@ class Cube extends Equatable {
       throw ArgumentError('Invalid definition');
     }
 
-    return Cube.of([
-      for (var i = 0; i < definition.length; i++) Color.of(definition[i]),
-    ]);
+    return Cube.of([for (var i = 0; i < definition.length; i++) Color.of(definition[i])]);
   }
 
   /// Creates a [Cube] from the your [definition] colors U..R..F..D..L..B.
@@ -199,20 +212,19 @@ class Cube extends Equatable {
     return Cube._(cp: cp, co: co, ep: ep, eo: eo);
   }
 
-  /// Creates a scrambled [Cube] after [n] random moves.
-  factory Cube.scrambled({
-    int n = 20,
-  }) {
-    return Algorithm.scramble(n: n).apply(Cube.solved);
+  /// Creates a scrambled [Cube] after [n] random moves, using [random] as
+  /// the source of randomness if given.
+  factory Cube.scrambled({int n = 20, Random? random}) {
+    return Algorithm.scramble(n: n, random: random).apply(Cube.solved);
   }
 
-  /// Creates a [Cube] instance from a [json] object.
-  factory Cube.fromJson(json) {
+  /// Creates a [Cube] instance from a [json] object, as returned by [toJson].
+  factory Cube.fromJson(Map<String, dynamic> json) {
     return Cube._(
-      cp: [for (final item in json['cp']) Corner.values[item]],
-      co: [for (final item in json['co']) item],
-      ep: [for (final item in json['ep']) Edge.values[item]],
-      eo: [for (final item in json['eo']) item],
+      cp: [for (final item in json['cp'] as List<dynamic>) Corner.values[item as int]],
+      co: [for (final item in json['co'] as List<dynamic>) item as int],
+      ep: [for (final item in json['ep'] as List<dynamic>) Edge.values[item as int]],
+      eo: [for (final item in json['eo'] as List<dynamic>) item as int],
     );
   }
 
@@ -272,10 +284,7 @@ class Cube extends Equatable {
   /// at Wuhu Open 2018 (Wuhu, China) in 3.47 seconds.
   static final yushengDu347 = Cube.from('LRUUUBBRRDLFDRRFFBRFFFFLUULLRDBDDLURULUULLBDBRBFDBFDBD');
 
-  static int _cnk(
-    int n,
-    int k,
-  ) {
+  static int _cnk(int n, int k) {
     if (n < k) return 0;
     if (k > n / 2) k = n - k;
 
@@ -289,11 +298,7 @@ class Cube extends Equatable {
     return s;
   }
 
-  static void _rotateLeft<T>(
-    List<T> input,
-    int left,
-    int right,
-  ) {
+  static void _rotateLeft<T>(List<T> input, int left, int right) {
     final temp = input[left];
 
     for (var i = left; i < right; i++) {
@@ -303,11 +308,7 @@ class Cube extends Equatable {
     input[right] = temp;
   }
 
-  static void _rotateRight<T>(
-    List<T> input,
-    int left,
-    int right,
-  ) {
+  static void _rotateRight<T>(List<T> input, int left, int right) {
     final temp = input[right];
 
     for (var i = right; i > left; i--) {
@@ -321,13 +322,15 @@ class Cube extends Equatable {
   Map<String, dynamic> toJson() {
     return {
       'cp': [for (final item in _cp) item.index],
-      'co': _co,
+      'co': List.of(_co),
       'ep': [for (final item in _ep) item.index],
-      'eo': _eo,
+      'eo': List.of(_eo),
     };
   }
 
+  /// Multiplies the corners of this cube by the corners of [b].
   ///
+  /// The edges are the ones of this cube.
   Cube cornerMultiply(Cube b) {
     final cp = List.filled(Corner.count, Corner.upRightFront);
     final co = List.filled(Corner.count, 0);
@@ -379,7 +382,9 @@ class Cube extends Equatable {
     return Cube._(cp: cp, co: co, ep: _ep, eo: _eo);
   }
 
+  /// Multiplies the edges of this cube by the edges of [b].
   ///
+  /// The corners are the ones of this cube.
   Cube edgeMultiply(Cube b) {
     final ep = List.filled(12, Edge.upRight);
     final eo = List.filled(12, 0);
@@ -392,12 +397,14 @@ class Cube extends Equatable {
     return Cube._(cp: _cp, co: _co, ep: ep, eo: eo);
   }
 
-  ///
+  /// Multiplies this cube by [b]: the result is this cube after the moves
+  /// that take a solved cube to [b].
   Cube multiply(Cube b) {
     return cornerMultiply(b).edgeMultiply(b);
   }
 
-  ///
+  /// Returns the inverse of this cube: the one that, multiplied by this cube,
+  /// gives the [solved] cube.
   Cube inverse() {
     final cpA = List.of(_cp);
     final cpB = List.filled(Corner.count, Corner.upRightFront);
@@ -473,7 +480,7 @@ class Cube extends Equatable {
     return res;
   }
 
-  ///
+  /// The twist coordinate: the orientation of the corners, from 0 to 2186.
   int computeTwist() {
     var res = 0;
 
@@ -484,7 +491,8 @@ class Cube extends Equatable {
     return res;
   }
 
-  ///
+  /// Returns this cube with the corners oriented as the twist coordinate
+  /// [value] says.
   Cube twist(int value) {
     final co = List.of(_co);
     var twistParity = 0;
@@ -500,7 +508,7 @@ class Cube extends Equatable {
     return Cube._(cp: _cp, co: co, ep: _ep, eo: _eo);
   }
 
-  ///
+  /// The flip coordinate: the orientation of the edges, from 0 to 2047.
   int computeFlip() {
     var res = 0;
 
@@ -511,7 +519,8 @@ class Cube extends Equatable {
     return res;
   }
 
-  ///
+  /// Returns this cube with the edges oriented as the flip coordinate [value]
+  /// says.
   Cube flip(int value) {
     final eo = List.of(_eo);
     var flipParity = 0;
@@ -527,7 +536,7 @@ class Cube extends Equatable {
     return Cube._(cp: _cp, co: _co, ep: _ep, eo: eo);
   }
 
-  ///
+  /// The parity of the permutation of the corners: 0 if even, 1 if odd.
   int computeCornerParity() {
     var s = 0;
 
@@ -542,7 +551,9 @@ class Cube extends Equatable {
     return s % 2;
   }
 
+  /// The parity of the permutation of the edges: 0 if even, 1 if odd.
   ///
+  /// In a valid cube, it is the same as [computeCornerParity].
   int computeEdgeParity() {
     var s = 0;
 
@@ -557,7 +568,8 @@ class Cube extends Equatable {
     return s % 2;
   }
 
-  ///
+  /// The coordinate of the positions of the four edges of the middle layer,
+  /// from [Edge.frontRight] to [Edge.bottomRight]: from 0 to 11879.
   int computeFrontRightToBottomRight() {
     final edge = List.filled(4, Edge.upRight);
     var a = 0, x = 0, b = 0;
@@ -585,13 +597,14 @@ class Cube extends Equatable {
     return 24 * a + b;
   }
 
-  ///
+  /// Returns this cube with the edges placed as the coordinate [index] of
+  /// [computeFrontRightToBottomRight] says, and the other edges in order.
   Cube frontRightToBottomRight(int index) {
     final ep = List.filled(Edge.count, Edge.upRight);
 
     final sliceEdge = [
       Edge.frontRight, Edge.frontLeft, //
-      Edge.bottomLeft, Edge.bottomRight
+      Edge.bottomLeft, Edge.bottomRight,
     ];
 
     final otherEdge = [
@@ -637,7 +650,8 @@ class Cube extends Equatable {
     return Cube._(cp: _cp, co: _co, ep: ep, eo: _eo);
   }
 
-  ///
+  /// The coordinate of the positions of the six corners from
+  /// [Corner.upRightFront] to [Corner.downLeftFront]: from 0 to 20159.
   int computeUpRightFrontToDownLeftFront() {
     final corner = List.filled(6, Corner.upRightFront);
     var a = 0, x = 0, b = 0;
@@ -665,7 +679,8 @@ class Cube extends Equatable {
     return 720 * a + b;
   }
 
-  ///
+  /// Returns this cube with the corners placed as the coordinate [index] of
+  /// [computeUpRightFrontToDownLeftFront] says, and the other corners in order.
   Cube upRightFrontToDownLeftFront(int index) {
     final cp = List.filled(Corner.count, Corner.downRightBottom);
     final corner = [
@@ -673,10 +688,7 @@ class Cube extends Equatable {
       Corner.upLeftBottom, Corner.upBottomRight, //
       Corner.downFrontRight, Corner.downLeftFront, //
     ];
-    final otherCorner = [
-      Corner.downBottomLeft,
-      Corner.downRightBottom,
-    ];
+    final otherCorner = [Corner.downBottomLeft, Corner.downRightBottom];
 
     var b = index % 720; // Permutation
     var a = index ~/ 720; // Combination
@@ -712,7 +724,8 @@ class Cube extends Equatable {
     return Cube._(cp: cp, co: _co, ep: _ep, eo: _eo);
   }
 
-  ///
+  /// The coordinate of the positions of the six edges from [Edge.upRight] to
+  /// [Edge.downFront]: from 0 to 665279.
   int computeUpRightToDownFront() {
     final edge = List.filled(6, Edge.upRight);
     var a = 0, x = 0, b = 0;
@@ -740,7 +753,8 @@ class Cube extends Equatable {
     return 720 * a + b;
   }
 
-  ///
+  /// Returns this cube with the edges placed as the coordinate [index] of
+  /// [computeUpRightToDownFront] says, and the other edges in order.
   Cube upRightToDownFront(int index) {
     final ep = List.filled(Edge.count, Edge.bottomRight);
 
@@ -792,7 +806,8 @@ class Cube extends Equatable {
     return Cube._(cp: _cp, co: _co, ep: ep, eo: _eo);
   }
 
-  ///
+  /// The coordinate of the positions of the three edges from [Edge.upRight]
+  /// to [Edge.upLeft]: from 0 to 1319.
   int computeUpRightToUpLeft() {
     final edge = List.filled(3, Edge.upRight);
     var a = 0, x = 0, b = 0;
@@ -820,7 +835,10 @@ class Cube extends Equatable {
     return 6 * a + b;
   }
 
+  /// Returns this cube with the edges placed as the coordinate [index] of
+  /// [computeUpRightToUpLeft] says.
   ///
+  /// The other edges are all [Edge.bottomRight], so the cube is not valid.
   Cube upRightToUpLeft(int index) {
     final ep = List.filled(Edge.count, Edge.bottomRight);
     final edge = [Edge.upRight, Edge.upFront, Edge.upLeft];
@@ -851,7 +869,8 @@ class Cube extends Equatable {
     return Cube._(cp: _cp, co: _co, ep: ep, eo: _eo);
   }
 
-  ///
+  /// The coordinate of the positions of the three edges from [Edge.upBottom]
+  /// to [Edge.downFront]: from 0 to 1319.
   int computeUpBottomToDownFront() {
     final edge = List.filled(3, Edge.upRight);
     var a = 0, x = 0, b = 0;
@@ -879,7 +898,10 @@ class Cube extends Equatable {
     return 6 * a + b;
   }
 
+  /// Returns this cube with the edges placed as the coordinate [index] of
+  /// [computeUpBottomToDownFront] says.
   ///
+  /// The other edges are all [Edge.bottomRight], so the cube is not valid.
   Cube upBottomToDownFront(int index) {
     final ep = List.filled(Edge.count, Edge.bottomRight);
     final edge = [Edge.upBottom, Edge.downRight, Edge.downFront];
@@ -910,7 +932,7 @@ class Cube extends Equatable {
     return Cube._(cp: _cp, co: _co, ep: ep, eo: _eo);
   }
 
-  ///
+  /// The coordinate of the permutation of the eight corners: from 0 to 40319.
   int computeUpRightFrontToDownLeftBottom() {
     final perm = List.of(_cp);
     var b = 0;
@@ -930,7 +952,8 @@ class Cube extends Equatable {
     return b;
   }
 
-  ///
+  /// Returns this cube with the corners placed as the coordinate [index] of
+  /// [computeUpRightFrontToDownLeftBottom] says.
   Cube upRightFrontToDownLeftBottom(int index) {
     final cp = List.of(_cp);
     final perm = List.of(Corner.values);
@@ -953,7 +976,8 @@ class Cube extends Equatable {
     return Cube._(cp: cp, co: _co, ep: _ep, eo: _eo);
   }
 
-  ///
+  /// The coordinate of the permutation of the twelve edges: from 0 to
+  /// 479001599.
   int computeUpRightToBottomRight() {
     final perm = List.of(_ep);
     var b = 0;
@@ -973,7 +997,8 @@ class Cube extends Equatable {
     return b;
   }
 
-  ///
+  /// Returns this cube with the edges placed as the coordinate [index] of
+  /// [computeUpRightToBottomRight] says.
   Cube upRightToBottomRight(int index) {
     final ep = List.of(_ep);
     final perm = List.of(Edge.values);
@@ -1060,11 +1085,11 @@ class Cube extends Equatable {
   /// Turns a face of the [Cube] applying a [move].
   Cube move(Move move) {
     final type = move.color.index * 3;
-    final power = move.inverted
-        ? 2
-        : move.double
-            ? 1
-            : 0;
+    final power = switch (move) {
+      Move(inverted: true) => 2,
+      Move(double: true) => 1,
+      _ => 0,
+    };
     return _move(type + power);
   }
 
@@ -1099,7 +1124,7 @@ class Cube extends Equatable {
   }
 
   /// Returns the patternized [Cube]
-  /// to solve the pattern from [this] cube to [to] cube.
+  /// to solve the pattern from this cube to [to] cube.
   Cube patternize(Cube to) {
     return to.inverse().multiply(this);
   }
@@ -1107,10 +1132,7 @@ class Cube extends Equatable {
   /// Gets the [Solution]s as much as possible
   /// using the [solver] algorithm until the
   /// minimum number of moves is reached or the [timeout] is exceeded.
-  Stream<Solution> solveDeeply({
-    Solver solver = kociemba,
-    Duration timeout = Solver.defaultTimeout,
-  }) {
+  Stream<Solution> solveDeeply({Solver solver = kociemba, Duration timeout = Solver.defaultTimeout}) {
     return solver.solveDeeply(this, timeout: timeout);
   }
 
@@ -1133,13 +1155,7 @@ class Cube extends Equatable {
     Map<Color, String> colors = const <Color, String>{},
     List<Rotation> orientation = const [],
   }) {
-    return _svg(
-      this.colors,
-      width: width,
-      height: height,
-      colors: colors,
-      orientation: orientation,
-    );
+    return _svg(this.colors, width: width, height: height, colors: colors, orientation: orientation);
   }
 
   static const _defaultSVGColors = {
@@ -1272,5 +1288,16 @@ class Cube extends Equatable {
   }
 
   @override
-  List<Object> get props => [_cp, _co, _ep, _eo];
+  bool operator ==(Object other) =>
+      other is Cube &&
+      listEquals(_cp, other._cp) &&
+      listEquals(_co, other._co) &&
+      listEquals(_ep, other._ep) &&
+      listEquals(_eo, other._eo);
+
+  @override
+  int get hashCode => Object.hash(Object.hashAll(_cp), Object.hashAll(_co), Object.hashAll(_ep), Object.hashAll(_eo));
+
+  @override
+  String toString() => definition;
 }

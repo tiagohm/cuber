@@ -3,23 +3,23 @@ import 'dart:math';
 import 'package:cuber/src/algorithm.dart';
 import 'package:cuber/src/cube.dart';
 import 'package:cuber/src/move.dart';
-import 'package:cuber/src/prune_tables/flipMoveTable.dart';
-import 'package:cuber/src/prune_tables/frontRightToBottomRightMoveTable.dart';
-import 'package:cuber/src/prune_tables/mergeUpRightToUpLeftAndUpBottomToDownFrontTable.dart';
-import 'package:cuber/src/prune_tables/parityTable.dart';
-import 'package:cuber/src/prune_tables/sliceFlipPrunTable.dart';
-import 'package:cuber/src/prune_tables/sliceTwistPrunTable.dart';
-import 'package:cuber/src/prune_tables/sliceUpRightFrontToDownLeftFrontParityPrunTable.dart';
-import 'package:cuber/src/prune_tables/sliceUpRightToDownFrontParityPrunTable.dart';
-import 'package:cuber/src/prune_tables/twistMoveTable.dart';
-import 'package:cuber/src/prune_tables/upBottomToDownFrontMoveTable.dart';
-import 'package:cuber/src/prune_tables/upRightFrontToDownLeftFrontMoveTable.dart';
-import 'package:cuber/src/prune_tables/upRightToDownFrontMoveTable.dart';
-import 'package:cuber/src/prune_tables/upRightToUpLeftMoveTable.dart';
 import 'package:cuber/src/solution.dart';
 import 'package:cuber/src/solver.dart';
+import 'package:cuber/src/tables/flip_move_table.dart';
+import 'package:cuber/src/tables/front_right_to_bottom_right_move_table.dart';
+import 'package:cuber/src/tables/merge_up_right_to_up_left_and_up_bottom_to_down_front_table.dart';
+import 'package:cuber/src/tables/parity_table.dart';
+import 'package:cuber/src/tables/slice_flip_prune_table.dart';
+import 'package:cuber/src/tables/slice_twist_prune_table.dart';
+import 'package:cuber/src/tables/slice_up_right_front_to_down_left_front_parity_prune_table.dart';
+import 'package:cuber/src/tables/slice_up_right_to_down_front_parity_prune_table.dart';
+import 'package:cuber/src/tables/twist_move_table.dart';
+import 'package:cuber/src/tables/up_bottom_to_down_front_move_table.dart';
+import 'package:cuber/src/tables/up_right_front_to_down_left_front_move_table.dart';
+import 'package:cuber/src/tables/up_right_to_down_front_move_table.dart';
+import 'package:cuber/src/tables/up_right_to_up_left_move_table.dart';
 
-class _Search {
+final class _Search {
   final ax = List.filled(31, 0);
   final po = List.filled(31, 0);
   final flip = List.filled(31, 0);
@@ -35,20 +35,16 @@ class _Search {
   final minDistPhaseTwo = List.filled(31, 0);
 }
 
-/// Default implementation of [KociembaSolver] class.
-const kociemba = KociembaSolver();
+/// Default instance of [KociembaSolver] class.
+const KociembaSolver kociemba = KociembaSolver();
 
 /// Herbert Kociemba's two-phase algorithm implementation.
-class KociembaSolver extends Solver {
+final class KociembaSolver extends Solver {
   /// Creates an instance of [KociembaSolver] class.
   const KociembaSolver();
 
   @override
-  Solution? solve(
-    Cube cube, {
-    int maxDepth = Solver.defaultMaxDepth,
-    Duration timeout = Solver.defaultTimeout,
-  }) {
+  Solution? solve(Cube cube, {int maxDepth = Solver.defaultMaxDepth, Duration timeout = Solver.defaultTimeout}) {
     if (cube.isNotOk) {
       return null;
     }
@@ -61,8 +57,7 @@ class KociembaSolver extends Solver {
     final flip = cube.computeFlip();
     final parity = cube.computeCornerParity();
     final frontRightToBottomRight = cube.computeFrontRightToBottomRight();
-    final upRightFrontToDownLeftFront =
-        cube.computeUpRightFrontToDownLeftFront();
+    final upRightFrontToDownLeftFront = cube.computeUpRightFrontToDownLeftFront();
     final upRightToUpLeft = cube.computeUpRightToUpLeft();
     final upBottomToDownFront = cube.computeUpBottomToDownFront();
     // final upRightToDownFront = cube.computeUpRightToDownFront();
@@ -123,9 +118,7 @@ class KociembaSolver extends Solver {
               search.po[n] = 1;
               busy = false;
             }
-          } while (n != 0 &&
-              (search.ax[n - 1] == search.ax[n] ||
-                  search.ax[n - 1] - 3 == search.ax[n]));
+          } while (n != 0 && (search.ax[n - 1] == search.ax[n] || search.ax[n - 1] - 3 == search.ax[n]));
         } else {
           busy = false;
         }
@@ -136,33 +129,22 @@ class KociembaSolver extends Solver {
       final mv = 3 * search.ax[n] + search.po[n] - 1;
       search.flip[n + 1] = flipMoveTable[search.flip[n]][mv];
       search.twist[n + 1] = twistMoveTable[search.twist[n]][mv];
-      search.slice[n + 1] =
-          frontRightToBottomRightMoveTable[search.slice[n] * 24][mv] ~/ 24;
+      search.slice[n + 1] = frontRightToBottomRightMoveTable[search.slice[n] * 24][mv] ~/ 24;
       search.minDistPhaseOne[n + 1] = max(
-        _prunning(
-          sliceFlipPrunTable,
-          495 * search.flip[n + 1] + search.slice[n + 1],
-        ),
-        _prunning(
-          sliceTwistPrunTable,
-          495 * search.twist[n + 1] + search.slice[n + 1],
-        ),
+        _pruning(sliceFlipPrunTable, 495 * search.flip[n + 1] + search.slice[n + 1]),
+        _pruning(sliceTwistPrunTable, 495 * search.twist[n + 1] + search.slice[n + 1]),
       );
 
-      // MODIFIED (Gera soluções iniciais diferentes):
-      // if (search.minDistPhaseOne[n + 1] == 0 && n >= depthPhaseOne - 1) {
-      // ORIGINAL:
+      // With `n >= depthPhaseOne - 1` instead, other initial solutions are found.
       if (search.minDistPhaseOne[n + 1] == 0 && n >= depthPhaseOne - 5) {
         // instead of 10 any value > 5 is possible
         search.minDistPhaseOne[n + 1] = 10;
         int s;
 
-        if (n == depthPhaseOne - 1 &&
-            (s = _phaseTwo(search, depthPhaseOne, maxDepth)) >= 0) {
+        if (n == depthPhaseOne - 1 && (s = _phaseTwo(search, depthPhaseOne, maxDepth)) >= 0) {
           if (s == depthPhaseOne ||
               (search.ax[depthPhaseOne - 1] != search.ax[depthPhaseOne] &&
-                  search.ax[depthPhaseOne - 1] !=
-                      search.ax[depthPhaseOne] + 3)) {
+                  search.ax[depthPhaseOne - 1] != search.ax[depthPhaseOne] + 3)) {
             final algorithm = _algorithm(search, s);
             return Solution(algorithm: algorithm, elapsedTime: sw.elapsed);
           }
@@ -171,32 +153,21 @@ class KociembaSolver extends Solver {
     }
   }
 
-  static int _phaseTwo(
-    _Search search,
-    int depthPhaseOne,
-    int maxDepth,
-  ) {
-    // ORIGINAL:
+  static int _phaseTwo(_Search search, int depthPhaseOne, int maxDepth) {
+    // With 12 instead of 10, other initial solutions are found.
     final maxDepthPhaseTwo = min(10, maxDepth - depthPhaseOne);
-    // MODIFIED (Gera soluções iniciais diferentes):
-    // final maxDepthPhaseTwo = min(12, maxDepth - depthPhaseOne);
 
     for (var i = 0; i < depthPhaseOne; i++) {
       final mv = 3 * search.ax[i] + search.po[i] - 1;
       search.upRightFrontToDownLeftFront[i + 1] =
-          upRightFrontToDownLeftFrontMoveTable[
-              search.upRightFrontToDownLeftFront[i]][mv];
-      search.frontRightToBottomRight[i + 1] =
-          frontRightToBottomRightMoveTable[search.frontRightToBottomRight[i]]
-              [mv];
+          upRightFrontToDownLeftFrontMoveTable[search.upRightFrontToDownLeftFront[i]][mv];
+      search.frontRightToBottomRight[i + 1] = frontRightToBottomRightMoveTable[search.frontRightToBottomRight[i]][mv];
       search.parity[i + 1] = parityTable[search.parity[i]][mv];
     }
 
-    final d1 = _prunning(
+    final d1 = _pruning(
       sliceUpRightFrontToDownLeftFrontParityPrunTable,
-      (24 * search.upRightFrontToDownLeftFront[depthPhaseOne] +
-                  search.frontRightToBottomRight[depthPhaseOne]) *
-              2 +
+      (24 * search.upRightFrontToDownLeftFront[depthPhaseOne] + search.frontRightToBottomRight[depthPhaseOne]) * 2 +
           search.parity[depthPhaseOne],
     );
 
@@ -204,22 +175,17 @@ class KociembaSolver extends Solver {
 
     for (var i = 0; i < depthPhaseOne; i++) {
       final mv = 3 * search.ax[i] + search.po[i] - 1;
-      search.upRightToUpLeft[i + 1] =
-          upRightToUpLeftMoveTable[search.upRightToUpLeft[i]][mv];
-      search.upBottomToDownFront[i + 1] =
-          upBottomToDownFrontMoveTable[search.upBottomToDownFront[i]][mv];
+      search.upRightToUpLeft[i + 1] = upRightToUpLeftMoveTable[search.upRightToUpLeft[i]][mv];
+      search.upBottomToDownFront[i + 1] = upBottomToDownFrontMoveTable[search.upBottomToDownFront[i]][mv];
     }
 
     search.upRightToDownFront[depthPhaseOne] =
-        mergeUpRightToUpLeftAndUpBottomToDownFrontTable[
-                search.upRightToUpLeft[depthPhaseOne]]
-            [search.upBottomToDownFront[depthPhaseOne]];
+        mergeUpRightToUpLeftAndUpBottomToDownFrontTable[search.upRightToUpLeft[depthPhaseOne]][search
+            .upBottomToDownFront[depthPhaseOne]];
 
-    final d2 = _prunning(
+    final d2 = _pruning(
       sliceUpRightToDownFrontParityPrunTable,
-      (24 * search.upRightToDownFront[depthPhaseOne] +
-                  search.frontRightToBottomRight[depthPhaseOne]) *
-              2 +
+      (24 * search.upRightToDownFront[depthPhaseOne] + search.frontRightToBottomRight[depthPhaseOne]) * 2 +
           search.parity[depthPhaseOne],
     );
 
@@ -244,9 +210,7 @@ class KociembaSolver extends Solver {
 
     do {
       do {
-        if ((depthPhaseOne + depthPhaseTwo - n >
-                search.minDistPhaseTwo[n + 1]) &&
-            !busy) {
+        if ((depthPhaseOne + depthPhaseTwo - n > search.minDistPhaseTwo[n + 1]) && !busy) {
           // Initialize next move
           if (search.ax[n] == 0 || search.ax[n] == 3) {
             search.ax[++n] = 1;
@@ -285,9 +249,7 @@ class KociembaSolver extends Solver {
 
               busy = false;
             }
-          } while (n != depthPhaseOne &&
-              (search.ax[n - 1] == search.ax[n] ||
-                  search.ax[n - 1] - 3 == search.ax[n]));
+          } while (n != depthPhaseOne && (search.ax[n - 1] == search.ax[n] || search.ax[n - 1] - 3 == search.ax[n]));
         } else {
           busy = false;
         }
@@ -296,28 +258,19 @@ class KociembaSolver extends Solver {
       final mv = 3 * search.ax[n] + search.po[n] - 1;
 
       search.upRightFrontToDownLeftFront[n + 1] =
-          upRightFrontToDownLeftFrontMoveTable[
-              search.upRightFrontToDownLeftFront[n]][mv];
-      search.frontRightToBottomRight[n + 1] =
-          frontRightToBottomRightMoveTable[search.frontRightToBottomRight[n]]
-              [mv];
+          upRightFrontToDownLeftFrontMoveTable[search.upRightFrontToDownLeftFront[n]][mv];
+      search.frontRightToBottomRight[n + 1] = frontRightToBottomRightMoveTable[search.frontRightToBottomRight[n]][mv];
       search.parity[n + 1] = parityTable[search.parity[n]][mv];
-      search.upRightToDownFront[n + 1] =
-          upRightToDownFrontMoveTable[search.upRightToDownFront[n]][mv];
+      search.upRightToDownFront[n + 1] = upRightToDownFrontMoveTable[search.upRightToDownFront[n]][mv];
 
       search.minDistPhaseTwo[n + 1] = max(
-        _prunning(
+        _pruning(
           sliceUpRightToDownFrontParityPrunTable,
-          (24 * search.upRightToDownFront[n + 1] +
-                      search.frontRightToBottomRight[n + 1]) *
-                  2 +
-              search.parity[n + 1],
+          (24 * search.upRightToDownFront[n + 1] + search.frontRightToBottomRight[n + 1]) * 2 + search.parity[n + 1],
         ),
-        _prunning(
+        _pruning(
           sliceUpRightFrontToDownLeftFrontParityPrunTable,
-          (24 * search.upRightFrontToDownLeftFront[n + 1] +
-                      search.frontRightToBottomRight[n + 1]) *
-                  2 +
+          (24 * search.upRightFrontToDownLeftFront[n + 1] + search.frontRightToBottomRight[n + 1]) * 2 +
               search.parity[n + 1],
         ),
       );
@@ -326,14 +279,11 @@ class KociembaSolver extends Solver {
     return depthPhaseOne + depthPhaseTwo;
   }
 
-  static int _prunning(
-    List<int> table,
-    int index,
-  ) {
+  static int _pruning(List<int> table, int index) {
     if ((index & 1) == 0) {
-      return (table[index ~/ 2] & 0x0f);
+      return table[index ~/ 2] & 0x0f;
     } else {
-      return ((table[index ~/ 2] >> 4) & 0x0f);
+      return (table[index ~/ 2] >> 4) & 0x0f;
     }
   }
 
@@ -346,10 +296,7 @@ class KociembaSolver extends Solver {
     [Move.bottom, Move.bottomDouble, Move.bottomInv],
   ];
 
-  static Algorithm _algorithm(
-    _Search search,
-    int length,
-  ) {
+  static Algorithm _algorithm(_Search search, int length) {
     final moves = <Move>[];
 
     for (var i = 0; i < length; i++) {

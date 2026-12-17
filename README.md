@@ -4,70 +4,124 @@
 <h1 align="center">Cuber</h1>
 
 <p align="center">
-<a href="https://pub.dev/packages/cuber"><img alt="Pub Version" src="https://img.shields.io/pub/v/cuber?style=flat-square"></img></a>
-<a href="https://github.com/tiagohm/cuber"><img alt="Star on GitHub" src="https://img.shields.io/github/stars/tiagohm/cuber.svg?style=flat-square&logo=github&colorB=deeppink&label=stars"></img></a>
-<a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-purple.svg?style=flat-square"></img></a>
-<a href="https://github.com/tiagohm/cuber/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/tiagohm/cuber/actions/workflows/ci.yml/badge.svg"></img></a>
+<a href="https://pub.dev/packages/cuber"><img alt="pub package" src="https://img.shields.io/pub/v/cuber"></a>
+<a href="https://github.com/tiagohm/cuber/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/tiagohm/cuber/actions/workflows/ci.yml/badge.svg"></a>
+<a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
 </p>
 
-This is a Dart implementation of Herbert Kociemba's two-phase algorithm for solving Rubik's Cube. This was inspired by C implementation of [muodov/kociemba](https://github.com/muodov/kociemba) and [tremwil/TwoPhaseSolver](https://github.com/tremwil/TwoPhaseSolver) projects.
+A pure Dart implementation of Herbert Kociemba's two-phase algorithm for
+solving the Rubik's Cube, inspired by the C implementations of
+[muodov/kociemba](https://github.com/muodov/kociemba) and
+[tremwil/TwoPhaseSolver](https://github.com/tremwil/TwoPhaseSolver).
 
-## Installing
+- **No dependencies**: works anywhere Dart runs — the Dart VM, Flutter (mobile
+  and desktop), and the web.
+- **Fast**: the tables of the algorithm are precomputed, so a solution of at
+  most 25 moves is found in a fraction of a second, without any setup.
+- **Shorter solutions on demand**: a stream gives shorter and shorter
+  solutions for as long as you let it search.
+- **More than solving**: moves, algorithms, scrambles, patterns, validation,
+  JSON and SVG images of the cube.
 
-Add this to your package's pubspec.yaml file:
+## Installation
 
-1. Depend on it
-
-```yaml
-dependencies:
-  cuber: ^0.4.0
+```sh
+dart pub add cuber
 ```
 
 ## Usage
 
+### Creating a cube
+
 ```dart
 import 'package:cuber/cuber.dart';
 
-/// Create an instance of Cube class.
-final cube0 = Cube.solved;
-final cube1 = Cube.from('UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB');
-final cube2 = Cube.of([Color.up, ...]);
-// Scrambled.
-final cube3 = Cube.scrambled();
+// The solved cube.
+const solved = Cube.solved;
+
+// From the colors of its facelets (see "Cube string notation" below).
+final cube = Cube.from('BLRRULDLRFDDBRFLFRFFUBFULRDBBFUDRFRBLDRULDUFUBBDDBLUUL');
+
+// After 20 random moves.
+final scrambled = Cube.scrambled();
+
 // Predefined patterns.
-final cube4 = Cube.checkerboard;
-final cube5 = Cube.wire;
-final cube6 = Cube.spiral;
-final cube7 = Cube.stripes;
-final cube8 = Cube.crossOne;
-final cube9 = Cube.crossTwo;
-final cube10 = Cube.fourSpots;
-final cube11 = Cube.sixSpots;
-final cube12 = Cube.sixTs;
+final checkerboard = Cube.checkerboard;
+final cubeInCube = Cube.cubeInCube;
+```
 
-// The cube is mounted correctly.
-final isOk = cube0.verify() == CubeStatus.ok; // or cube0.isOk
-// The cube is solved.
-final isSolved = cube1.isSolved;
+The cube may be given in any orientation: `Cube.from` and `Cube.of` rotate it
+until the `U` center is on the up face and the `R` center is on the right face.
 
-// Apply basic moves.
-final cube13 = cube0.move(Move.front).move(Move.rightDouble).move(Move.upInv);
+A cube that was assembled wrongly can't be solved. Check it with `verify`:
 
-// Find solutions.
-final solution0 = cube11.solve(maxDepth: 25, duration: Duration(minutes: 1));
-print(solution0.algorithm.moves);
-// Stream<Solution>.
-final solutions = cube11.solveDeeply(duration: Duration(minutes: 1));
+```dart
+if (cube.isNotOk) {
+  print(cube.verify()); // CubeStatus.twistedCorner, for example.
+}
+```
 
-// Solve patterns.
-final cube14 = Cube.from('UUFLUFBULDLRURUUFBUBBFFLDBRFDBLDRDRRFDLBLDFBRURLFBRDDL');
-final cube15 = Cube.from('RRRUUFRLBLDFRRDULLUBDBFUULLRUFFDFLLDBFBRLUURFDDDBBBFDB');
-final cube16 = cube14.patternize(cube15); // From cube14 to cube15.
-final solution1 = cube16.solve(maxDepth: 25, duration: Duration(minutes: 1));
+### Moves and algorithms
 
-// SVG.
-final String svg = cube16.svg();
+A `Cube` is immutable: turning a face returns another cube.
+
+```dart
+final cube = Cube.solved.move(Move.front).move(Move.rightDouble).move(Move.upInv);
+
+// An algorithm is a list of moves.
+final algorithm = Algorithm.parse("R U R' U'");
+final other = algorithm.apply(Cube.solved);
+
+// Six times, it takes the cube back to where it was.
+print(algorithm.apply(Cube.solved, n: 6).isSolved); // true
+```
+
+### Solving
+
+```dart
+// The first solution found, in at most 25 moves.
+// It is null if there is none or if the timeout (30 seconds) is exceeded.
+final solution = cube.solve();
+print(solution); // U D R F U D2 R' U F' U' B' L2 U L2 U' R2 U2 B2 L2 U F2
+print(solution?.length); // 21
+
+// With other limits.
+final shorter = cube.solve(maxDepth: 20, timeout: const Duration(minutes: 1));
+
+// Shorter and shorter solutions, until the timeout is exceeded.
+await for (final s in cube.solveDeeply(timeout: const Duration(minutes: 1))) {
+  print('${s.length} moves in ${s.elapsedTime}: $s');
+}
+```
+
+The search is synchronous and may take long with a low `maxDepth`. In an
+application, run it in another isolate, with `Isolate.run` or Flutter's
+`compute`.
+
+### From a cube to another
+
+`patternize` gives the cube whose solution takes a cube to another one, instead
+of to the solved cube:
+
+```dart
+final from = Cube.from('UUFLUFBULDLRURUUFBUBBFFLDBRFDBLDRDRRFDLBLDFBRURLFBRDDL');
+final to = Cube.from('RRRUUFRLBLDFRRDULLUBDBFUULLRUFFDFLLDBFBRLUURFDDDBBBFDB');
+final solution = from.patternize(to).solve();
+```
+
+### JSON and SVG
+
+```dart
+// To and from a JSON object.
+final json = cube.toJson();
+final same = Cube.fromJson(json);
+
+// An SVG image of the cube, showing its up, right and front faces.
+final svg = cube.svg(width: 512, height: 512);
 File('cube.svg').writeAsStringSync(svg);
+
+// Rotated first, to show other faces.
+final back = cube.svg(orientation: const [Rotation.y(2)]);
 ```
 
 ## Cube string notation
@@ -94,8 +148,31 @@ File('cube.svg').writeAsStringSync(svg);
              |************|
 ```
 
-A cube definition string "UBL..." means that in position U1 we have the U-color, in position U2 we have the B-color, in position U3 we have the L color etc. according to the order `U1`, `U2`, `U3`, `U4`, `U5`, `U6`, `U7`, `U8`, `U9`, `R1`, `R2`, `R3`, `R4`, `R5`, `R6`, `R7`, `R8`, `R9`, `F1`, `F2`, `F3`, `F4`, `F5`, `F6`, `F7`, `F8`, `F9`, `D1`, `D2`, `D3`, `D4`, `D5`, `D6`, `D7`, `D8`, `D9`, `L1`, `L2`, `L3`, `L4`, `L5`, `L6`, `L7`, `L8`, `L9`, `B1`, `B2`, `B3`, `B4`, `B5`, `B6`, `B7`, `B8`, `B9`.
+A cube definition string "UBL..." means that in position U1 we have the
+U-color, in position U2 we have the B-color, in position U3 we have the L-color
+etc., in the order `U1`…`U9`, `R1`…`R9`, `F1`…`F9`, `D1`…`D9`, `L1`…`L9` and
+`B1`…`B9`. The color of a facelet is the letter of the face whose center has
+that color.
 
-So, for example, a definition of a solved cube would be `UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB`.
+So, for example, the definition of a solved cube is
+`UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB`.
 
-The solution consists of list of moves.
+A solution is a list of moves: the letter of the face to turn clockwise,
+followed by `'` if it's turned counterclockwise or by `2` if it's turned twice.
+
+## Development
+
+```sh
+dart pub get
+dart format .
+dart analyze --fatal-infos
+dart test                          # VM
+dart test -p chrome                # web, JavaScript
+dart test -p chrome -c dart2wasm   # web, WebAssembly
+```
+
+The files in `lib/src/tables` are the precomputed tables of the algorithm.
+
+## License
+
+[MIT](LICENSE)

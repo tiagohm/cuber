@@ -1,14 +1,19 @@
-library cuber;
+/// A pure Dart implementation of Herbert Kociemba's two-phase algorithm for
+/// solving the Rubik's Cube.
+///
+/// Create a `Cube` from its facelets with `Cube.from`, turn its faces with
+/// `Cube.move` or an `Algorithm`, and solve it with `Cube.solve`.
+library;
 
-export 'package:cuber/src/algorithm.dart';
-export 'package:cuber/src/axis.dart';
-export 'package:cuber/src/color.dart';
-export 'package:cuber/src/corner.dart';
-export 'package:cuber/src/cube.dart';
-export 'package:cuber/src/edge.dart';
-export 'package:cuber/src/facelet.dart';
-export 'package:cuber/src/kociemba_solver.dart';
-export 'package:cuber/src/move.dart';
-export 'package:cuber/src/rotation.dart';
-export 'package:cuber/src/solution.dart';
-export 'package:cuber/src/solver.dart';
+export 'src/algorithm.dart';
+export 'src/axis.dart';
+export 'src/color.dart';
+export 'src/corner.dart';
+export 'src/cube.dart';
+export 'src/edge.dart';
+export 'src/facelet.dart';
+export 'src/kociemba_solver.dart';
+export 'src/move.dart';
+export 'src/rotation.dart';
+export 'src/solution.dart';
+export 'src/solver.dart';

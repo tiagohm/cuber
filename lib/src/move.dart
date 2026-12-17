@@ -1,11 +1,36 @@
 import 'dart:math';
 
 import 'package:cuber/src/color.dart';
-import 'package:equatable/equatable.dart';
 
-/// Represents a move necessary to solve the cube
-/// using Herbert Kociemba's two-phase algorithm.
-class Move extends Equatable {
+/// A turn of a face of the cube.
+final class Move {
+  /// Creates a [Move] instance of a cube face [color],
+  /// and if the turn is [inverted] or [double].
+  const Move(this.color, {this.inverted = false, this.double = false}) : assert(!inverted || !double);
+
+  /// Parses a [move] from [String]: the letter of a face, optionally followed
+  /// by `'` (counterclockwise) or `2` (double turn).
+  ///
+  /// Throws an [ArgumentError] if the [move] is invalid.
+  factory Move.parse(String move) {
+    if (move.isEmpty || move.length > 2) {
+      throw ArgumentError.value(move, 'move', 'Invalid move');
+    }
+
+    final color = Color.of(move[0].toUpperCase());
+
+    return switch (move.substring(1)) {
+      '' => Move(color),
+      "'" => Move(color, inverted: true),
+      '2' => Move(color, double: true),
+      _ => throw ArgumentError.value(move, 'move', 'Invalid move'),
+    };
+  }
+
+  /// Picks a random [Move], using [random] as the source of randomness if
+  /// given.
+  factory Move.random([Random? random]) => values[(random ?? _random).nextInt(values.length)];
+
   /// The color of the cube face.
   final Color color;
 
@@ -14,14 +39,6 @@ class Move extends Equatable {
 
   /// The double turn.
   final bool double;
-
-  /// Creates a [Move] instance of a cube face [color],
-  /// and if the turn is [inverted] or [double].
-  const Move(
-    this.color, {
-    this.inverted = false,
-    this.double = false,
-  }) : assert(!inverted || !double);
 
   /// Front clockwise move.
   static const front = Move(Color.front);
@@ -74,7 +91,7 @@ class Move extends Equatable {
   /// Bottom double turn move.
   static const bottomDouble = Move(Color.bottom, double: true);
 
-  /// Double double turn move.
+  /// Down double turn move.
   static const downDouble = Move(Color.down, double: true);
 
   /// The available moves.
@@ -99,48 +116,22 @@ class Move extends Equatable {
     bottomDouble,
   ];
 
-  /// Parses a [move] from [String].
-  factory Move.parse(String move) {
-    if (move.isEmpty || move.length > 2) {
-      throw ArgumentError('Invalid move: $move');
-    }
-
-    final letter = move[0].toUpperCase();
-    final inverted = move.length > 1 && move[1] == "'";
-    final double = move.length > 1 && move[1] == '2';
-    final color = Color.of(letter);
-
-    return Move(color, inverted: inverted, double: double);
-  }
-
   static final _random = Random();
 
-  /// Generates a random [Move].
-  factory Move.random() {
-    final n = _random.nextInt(18);
-    final color = n ~/ 3;
-    final inverted = n % 3 == 2;
-    final double = n % 3 == 1;
-
-    return Move(
-      Color.values[color],
-      inverted: inverted,
-      double: double,
-    );
-  }
-
   /// Inverts the [Move].
-  Move inverse() {
-    return double ? this : Move(color, double: false, inverted: !inverted);
-  }
+  Move inverse() => double ? this : Move(color, inverted: !inverted);
 
   @override
-  String toString() {
-    final a = color.letter;
-    final b = inverted ? "'" : (double ? '2' : '');
-    return '$a$b';
-  }
+  bool operator ==(Object other) =>
+      other is Move && color == other.color && inverted == other.inverted && double == other.double;
 
   @override
-  List<Object> get props => [color, inverted, double];
+  int get hashCode => Object.hash(color, inverted, double);
+
+  @override
+  String toString() => switch (this) {
+    Move(inverted: true) => "${color.letter}'",
+    Move(double: true) => '${color.letter}2',
+    _ => color.letter,
+  };
 }

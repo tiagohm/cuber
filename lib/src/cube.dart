@@ -14,58 +14,6 @@ import 'package:cuber/src/solver.dart';
 import 'package:cuber/src/tables/corner_move_table.dart';
 import 'package:cuber/src/tables/edge_move_table.dart';
 
-const _cornerFacelet = [
-  [Facelet.u9, Facelet.r1, Facelet.f3],
-  [Facelet.u7, Facelet.f1, Facelet.l3],
-  [Facelet.u1, Facelet.l1, Facelet.b3],
-  [Facelet.u3, Facelet.b1, Facelet.r3],
-  [Facelet.d3, Facelet.f9, Facelet.r7],
-  [Facelet.d1, Facelet.l9, Facelet.f7],
-  [Facelet.d7, Facelet.b9, Facelet.l7],
-  [Facelet.d9, Facelet.r9, Facelet.b7],
-];
-
-const _cornerColor = [
-  [Color.up, Color.right, Color.front],
-  [Color.up, Color.front, Color.left],
-  [Color.up, Color.left, Color.bottom],
-  [Color.up, Color.bottom, Color.right],
-  [Color.down, Color.front, Color.right],
-  [Color.down, Color.left, Color.front],
-  [Color.down, Color.bottom, Color.left],
-  [Color.down, Color.right, Color.bottom],
-];
-
-const _edgeFacelet = [
-  [Facelet.u6, Facelet.r2],
-  [Facelet.u8, Facelet.f2],
-  [Facelet.u4, Facelet.l2],
-  [Facelet.u2, Facelet.b2],
-  [Facelet.d6, Facelet.r8],
-  [Facelet.d2, Facelet.f8],
-  [Facelet.d4, Facelet.l8],
-  [Facelet.d8, Facelet.b8],
-  [Facelet.f6, Facelet.r4],
-  [Facelet.f4, Facelet.l6],
-  [Facelet.b6, Facelet.l4],
-  [Facelet.b4, Facelet.r6],
-];
-
-const _edgeColor = [
-  [Color.up, Color.right],
-  [Color.up, Color.front],
-  [Color.up, Color.left],
-  [Color.up, Color.bottom],
-  [Color.down, Color.right],
-  [Color.down, Color.front],
-  [Color.down, Color.left],
-  [Color.down, Color.bottom],
-  [Color.front, Color.right],
-  [Color.front, Color.left],
-  [Color.bottom, Color.left],
-  [Color.bottom, Color.right],
-];
-
 /// The [Cube]'s status.
 enum CubeStatus {
   /// The cube is ok.
@@ -149,14 +97,19 @@ final class Cube {
 
   /// Creates a [Cube] from the your [definition] string U..R..F..D..L..B.
   ///
+  /// Whitespace is ignored, as the one that separates the faces.
+  ///
   /// Throws an [ArgumentError] if the [definition] doesn't have the letters
-  /// of 54 colors, or as [Cube.of] does.
+  /// of 54 colors, or as [Cube.of] does. [Cube.tryFrom] returns `null`
+  /// instead.
   factory Cube.from(String definition) {
-    if (definition.length != 54) {
-      throw ArgumentError.value(definition, 'definition', 'Must have 54 letters');
+    final colors = _colorsOf(definition);
+
+    if (colors == null) {
+      throw ArgumentError.value(definition, 'definition', 'Must have the letters of 54 colors');
     }
 
-    return Cube.of([for (var i = 0; i < definition.length; i++) Color.of(definition[i])]);
+    return Cube.of(colors);
   }
 
   /// Creates a [Cube] from the your [definition] colors U..R..F..D..L..B.
@@ -167,7 +120,8 @@ final class Cube {
   ///
   /// Throws an [ArgumentError] if the [definition] doesn't have 54 colors, or
   /// if the centers of its faces aren't the ones of a cube: the six colors,
-  /// around the cube as in the solved one.
+  /// around the cube as in the solved one. [Cube.tryOf] returns `null`
+  /// instead.
   ///
   /// Where the colors of a corner or of an edge are not the ones of a piece
   /// of the cube, the cube gets a piece that it already has in another place.
@@ -179,12 +133,120 @@ final class Cube {
       throw ArgumentError('The definition must have 54 colors, but has ${definition.length}');
     }
 
+    return _tryOf(definition) ??
+        (throw ArgumentError('The centers of the faces of the definition are not the ones of a cube'));
+  }
+
+  /// Creates a [Cube] from the 54 [stickers] of its facelets, in the order of
+  /// a definition (U..R..F..D..L..B), where a sticker is any character: the
+  /// initial of its color, for example.
+  ///
+  /// The color of a sticker is the one of the face whose center has it, so
+  /// `W` is [Color.up] where the center of the first face is `W`. Whitespace
+  /// is ignored.
+  ///
+  /// Throws an [ArgumentError] if there aren't 54 stickers, if the centers of
+  /// two faces have the same one, or if a sticker is on no center. Stickers
+  /// that don't make the pieces of a cube give a cube that is not ok, as in
+  /// [Cube.of].
+  factory Cube.fromStickers(String stickers) {
+    final all = [
+      for (var i = 0; i < stickers.length; i++)
+        if (stickers[i].trim().isNotEmpty) stickers[i],
+    ];
+
+    if (all.length != 54) {
+      throw ArgumentError.value(stickers, 'stickers', 'Must have 54 stickers');
+    }
+
+    final colors = {for (final color in Color.values) all[color.index * 9 + 4]: color};
+
+    if (colors.length != Color.values.length) {
+      throw ArgumentError.value(stickers, 'stickers', 'The centers of two faces have the same sticker');
+    }
+
+    return Cube.of([
+      for (final sticker in all)
+        colors[sticker] ?? (throw ArgumentError.value(stickers, 'stickers', 'No center has the sticker $sticker')),
+    ]);
+  }
+
+  /// Creates a scrambled [Cube] after [n] random moves, using [random] as
+  /// the source of randomness if given.
+  ///
+  /// [Cube.random] makes every cube as likely as the others.
+  factory Cube.scrambled({int n = 20, Random? random}) {
+    return Algorithm.scramble(n: n, random: random).apply(Cube.solved);
+  }
+
+  /// Creates a random [Cube]: any of the cubes that are ok, each as likely as
+  /// the others, using [random] as the source of randomness if given.
+  ///
+  /// It is what a cube is scrambled to in a competition. The moves that
+  /// scramble the solved cube into it are the ones of
+  /// `Cube.solved.solveTo(cube)`.
+  factory Cube.random({Random? random}) {
+    random ??= _random;
+
+    final cube = solved
+        .upRightFrontToDownLeftBottom(random.nextInt(40320))
+        .upRightToBottomRight(random.nextInt(479001600))
+        .twist(random.nextInt(2187))
+        .flip(random.nextInt(2048));
+
+    // The corners and the edges of a cube that is ok have the same parity.
+    // Where they don't, two edges change places, which changes theirs: half
+    // of the positions of the edges become the other half.
+    if (cube.computeCornerParity() == cube.computeEdgeParity()) return cube;
+
+    final ep = List.of(cube._ep);
+    ep[0] = cube._ep[1];
+    ep[1] = cube._ep[0];
+
+    return Cube._(cp: cube._cp, co: cube._co, ep: ep, eo: cube._eo);
+  }
+
+  static final _random = Random();
+
+  /// Creates a [Cube] as [Cube.from] does, but returns `null` if the
+  /// [definition] is one that it rejects.
+  static Cube? tryFrom(String definition) {
+    final colors = _colorsOf(definition);
+
+    return colors == null ? null : _tryOf(colors);
+  }
+
+  /// Creates a [Cube] as [Cube.of] does, but returns `null` if the
+  /// [definition] is one that it rejects.
+  static Cube? tryOf(List<Color> definition) => definition.length == 54 ? _tryOf(definition) : null;
+
+  /// The colors of the letters of a [definition], without its whitespace, or
+  /// `null` if they aren't the letters of 54 colors.
+  static List<Color>? _colorsOf(String definition) {
+    final colors = <Color>[];
+
+    for (var i = 0; i < definition.length; i++) {
+      final letter = definition[i];
+
+      if (letter.trim().isEmpty) continue;
+
+      final color = Color.tryOf(letter);
+
+      if (color == null) return null;
+
+      colors.add(color);
+    }
+
+    return colors.length == 54 ? colors : null;
+  }
+
+  /// The cube of the 54 colors of a [definition], or `null` if the centers of
+  /// its faces aren't the ones of a cube.
+  static Cube? _tryOf(List<Color> definition) {
     definition = Rotation.correctOrientation(definition);
 
     for (var face = 0; face < Color.values.length; face++) {
-      if (definition[face * 9 + 4] != Color.values[face]) {
-        throw ArgumentError('The centers of the faces of the definition are not the ones of a cube');
-      }
+      if (definition[face * 9 + 4] != Color.values[face]) return null;
     }
 
     // Null where the colors are not the ones of a piece.
@@ -194,7 +256,7 @@ final class Cube {
     final eo = List.filled(Edge.count, 0);
 
     for (var i = 0; i < Corner.count; i++) {
-      final colors = [for (final facelet in _cornerFacelet[i]) definition[facelet.index]];
+      final colors = [for (final facelet in Corner.values[i].facelets) definition[facelet.index]];
 
       // The orientation of the corner is where its U or D color is.
       final ori = colors.indexWhere((color) => color == Color.up || color == Color.down);
@@ -203,9 +265,9 @@ final class Cube {
 
       for (var j = 0; j < Corner.count; j++) {
         // The three colors, clockwise: a corner seen in a mirror is not one.
-        if (colors[ori] == _cornerColor[j][0] &&
-            colors[(ori + 1) % 3] == _cornerColor[j][1] &&
-            colors[(ori + 2) % 3] == _cornerColor[j][2]) {
+        if (colors[ori] == Corner.values[j].colors[0] &&
+            colors[(ori + 1) % 3] == Corner.values[j].colors[1] &&
+            colors[(ori + 2) % 3] == Corner.values[j].colors[2]) {
           cp[i] = Corner.values[j];
           co[i] = ori;
           break;
@@ -214,17 +276,17 @@ final class Cube {
     }
 
     for (var i = 0; i < Edge.count; i++) {
-      final a = definition[_edgeFacelet[i][0].index];
-      final b = definition[_edgeFacelet[i][1].index];
+      final a = definition[Edge.values[i].facelets[0].index];
+      final b = definition[Edge.values[i].facelets[1].index];
 
       for (var j = 0; j < Edge.count; j++) {
-        if (a == _edgeColor[j][0] && b == _edgeColor[j][1]) {
+        if (a == Edge.values[j].colors[0] && b == Edge.values[j].colors[1]) {
           ep[i] = Edge.values[j];
           eo[i] = 0;
           break;
         }
 
-        if (a == _edgeColor[j][1] && b == _edgeColor[j][0]) {
+        if (a == Edge.values[j].colors[1] && b == Edge.values[j].colors[0]) {
           ep[i] = Edge.values[j];
           eo[i] = 1;
           break;
@@ -238,12 +300,6 @@ final class Cube {
     final edge = ep.firstWhere((edge) => edge != null, orElse: () => Edge.upRight)!;
 
     return Cube._(cp: [for (final c in cp) c ?? corner], co: co, ep: [for (final e in ep) e ?? edge], eo: eo);
-  }
-
-  /// Creates a scrambled [Cube] after [n] random moves, using [random] as
-  /// the source of randomness if given.
-  factory Cube.scrambled({int n = 20, Random? random}) {
-    return Algorithm.scramble(n: n, random: random).apply(Cube.solved);
   }
 
   /// Creates a [Cube] instance from a [json] object, as returned by [toJson].
@@ -317,6 +373,27 @@ final class Cube {
 
   /// A [Cube] from a six-Ts pattern.
   static final sixTs = Cube.from('DDUUUUDDURLLRRRRLLFFFBFBBFBDUUDDDDUULRRLLLLRRFBFFBFBBB');
+
+  /// The patterns that the cube has, by their names: the ones of the
+  /// properties that have them, like `checkerboard`.
+  static final Map<String, Cube> patterns = Map.unmodifiable({
+    'checkerboard': checkerboard,
+    'wire': wire,
+    'spiral': spiral,
+    'stripes': stripes,
+    'crossOne': crossOne,
+    'crossTwo': crossTwo,
+    'cubeInCube': cubeInCube,
+    'cubeInCubeInCube': cubeInCubeInCube,
+    'anaconda': anaconda,
+    'python': python,
+    'twister': twister,
+    'tetris': tetris,
+    'chickenFeet': chickenFeet,
+    'fourSpots': fourSpots,
+    'sixSpots': sixSpots,
+    'sixTs': sixTs,
+  });
 
   /// Rubik's Cube World Record by Feliks Zemdegs on May 6th, 2018,
   /// at Cube for Cambodia 2018 (Melbourne, Australia) in 4.22 seconds.
@@ -492,6 +569,25 @@ final class Cube {
   /// Returns the [Cube]'s [definition] string U..R..F..D..L..B.
   String get definition => colors.map((e) => e.letter).join();
 
+  /// Returns the nine colors of a [face], row by row, as in a definition.
+  List<Color> face(Color face) => colors.sublist(face.index * 9, face.index * 9 + 9);
+
+  /// Returns the color of a [facelet].
+  ///
+  /// For all of them, [colors] has the color of each one at its index.
+  Color colorAt(Facelet facelet) => colors[facelet.index];
+
+  /// Returns the corner that is in a [position], and its orientation there:
+  /// which of the facelets of the position has its up or down color, the
+  /// first one in a corner that is not twisted.
+  ({Corner corner, int orientation}) cornerAt(Corner position) =>
+      (corner: _cp[position.index], orientation: _co[position.index]);
+
+  /// Returns the edge that is in a [position], and its orientation there: 0,
+  /// or 1 if it is flipped, with its first color on the second facelet of the
+  /// position.
+  ({Edge edge, int orientation}) edgeAt(Edge position) => (edge: _ep[position.index], orientation: _eo[position.index]);
+
   /// Returns the facelet colors.
   List<Color> get colors {
     final res = List.filled(54, Color.up);
@@ -501,7 +597,7 @@ final class Cube {
       final ori = _co[i];
 
       for (var n = 0; n < 3; n++) {
-        res[_cornerFacelet[i][(n + ori) % 3].index] = _cornerColor[k][n];
+        res[Corner.values[i].facelets[(n + ori) % 3].index] = Corner.values[k].colors[n];
       }
     }
 
@@ -510,7 +606,7 @@ final class Cube {
       final ori = _eo[i];
 
       for (var n = 0; n < 2; n++) {
-        res[_edgeFacelet[i][(n + ori) % 2].index] = _edgeColor[k][n];
+        res[Edge.values[i].facelets[(n + ori) % 2].index] = Edge.values[k].colors[n];
       }
     }
 
@@ -1113,15 +1209,10 @@ final class Cube {
   bool get isNotOk => !isOk;
 
   /// Turns a face of the [Cube] applying a [move].
-  Cube move(Move move) {
-    final quarterTurns = switch (move) {
-      Move(inverted: true) => 3,
-      Move(double: true) => 2,
-      _ => 1,
-    };
+  Cube move(Move move) => _turn(_turns[move.color.index * 3 + move.quarterTurns - 1]);
 
-    return _turn(_turns[move.color.index * 3 + quarterTurns - 1]);
-  }
+  /// Applies [n] times an [algorithm] to the [Cube].
+  Cube apply(Algorithm algorithm, {int n = 1}) => algorithm.apply(this, n: n);
 
   /// The solved cube after one, two and three quarter turns of each face, in
   /// the order of the colors.
@@ -1189,6 +1280,20 @@ final class Cube {
     return solver.solve(this, maxDepth: maxDepth, timeout: timeout);
   }
 
+  /// Returns the shortest [Solution] that the [solver] algorithm finds for
+  /// the [Cube] until it has at most [targetLength] moves or the [timeout] is
+  /// exceeded, or `null` if it finds none.
+  ///
+  /// It is the shortest one that is found, and not the shortest one that
+  /// there is, unless it has 20 moves or less by chance: no cube needs more.
+  Solution? solveBest({
+    Solver solver = kociemba,
+    int targetLength = Solver.defaultTargetLength,
+    Duration timeout = Solver.defaultTimeout,
+  }) {
+    return solver.solveBest(this, targetLength: targetLength, timeout: timeout);
+  }
+
   /// Returns the [Solution] that takes this cube to the [to] cube, instead of
   /// to the [solved] one, using the [solver] algorithm, or `null` if the
   /// [timeout] is exceeded or there is none.
@@ -1220,6 +1325,48 @@ final class Cube {
     List<Rotation> orientation = const [],
   }) {
     return _svg(this.colors, width: width, height: height, colors: colors, orientation: orientation);
+  }
+
+  /// Generates an SVG image of the six faces of the [Cube], unfolded: the
+  /// up face above the front one, the down face below it, the left face on
+  /// its left, and the right and bottom faces on its right.
+  ///
+  /// The [colors] replace the ones of the image, for the faces that it has.
+  String svgNet({int width = 1024, int height = 768, Map<Color, String> colors = const <Color, String>{}}) {
+    // The column and the row of the first facelet of each face, in facelets.
+    const origins = [(3, 0), (6, 3), (3, 3), (3, 6), (0, 3), (9, 3)];
+    const size = 100;
+    final cube = this.colors;
+    final sb = StringBuffer();
+
+    sb.write(
+      '<svg xmlns="http://www.w3.org/2000/svg" version="1.1"'
+      ' width="$width" height="$height"'
+      ' viewBox="0 0 ${12 * size} ${9 * size}">',
+    );
+
+    for (final face in Color.values) {
+      final (column, row) = origins[face.index];
+
+      sb.write(
+        '<rect x="${column * size}" y="${row * size}" width="${3 * size}" height="${3 * size}"'
+        ' rx="14" fill="#000000" />',
+      );
+
+      for (var i = 0; i < 9; i++) {
+        final color = cube[face.index * 9 + i];
+
+        sb.write(
+          '<rect x="${(column + i % 3) * size + 6}" y="${(row + i ~/ 3) * size + 6}"'
+          ' width="${size - 12}" height="${size - 12}" rx="12"'
+          ' fill="${colors[color] ?? _defaultSVGColors[color]!}" />',
+        );
+      }
+    }
+
+    sb.write('</svg>');
+
+    return '$sb';
   }
 
   static const _defaultSVGColors = {

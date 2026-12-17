@@ -21,8 +21,8 @@ solving the Rubik's Cube, inspired by the C implementations of
   for.
 - **Shorter solutions on demand**: a stream gives shorter and shorter
   solutions for as long as you let it search.
-- **More than solving**: moves, algorithms, scrambles, patterns, validation,
-  JSON and SVG images of the cube.
+- **More than solving**: moves, algorithms in the usual notation, random
+  cubes and scrambles, patterns, validation, JSON and SVG images of the cube.
 
 ## Installation
 
@@ -41,12 +41,19 @@ import 'package:cuber/cuber.dart';
 const solved = Cube.solved;
 
 // From the colors of its facelets (see "Cube string notation" below).
-final cube = Cube.from('BLRRULDLRFDDBRFLFRFFUBFULRDBBFUDRFRBLDRULDUFUBBDDBLUUL');
+final cube = Cube.from('BLRRULDLR FDDBRFLFR FFUBFULRD BBFUDRFRB LDRULDUFU BBDDBLUUL');
+
+// From any other names of the colors, like their initials: each one is the
+// color of the face whose center has it.
+final sameCube = Cube.fromStickers('BORRWOYOR GYYBRGOGR GGWBGWORY BBGWYRGRB OYRWOYWGW BBYYBOWWO');
+
+// Any cube, each one as likely as the others.
+final random = Cube.random();
 
 // After 20 random moves.
 final scrambled = Cube.scrambled();
 
-// Predefined patterns.
+// Predefined patterns, which `Cube.patterns` has by their names.
 final checkerboard = Cube.checkerboard;
 final cubeInCube = Cube.cubeInCube;
 ```
@@ -65,6 +72,7 @@ if (cube.isNotOk) {
 
 `Cube.from` and `Cube.of` throw an `ArgumentError` for what can't be a cube at
 all: a definition without 54 colors, or whose centers aren't the six colors.
+`Cube.tryFrom` and `Cube.tryOf` return `null` instead.
 
 ### Moves and algorithms
 
@@ -75,11 +83,34 @@ final cube = Cube.solved.move(Move.front).move(Move.rightDouble).move(Move.upInv
 
 // An algorithm is a list of moves.
 final algorithm = Algorithm.parse("R U R' U'");
-final other = algorithm.apply(Cube.solved);
+final other = Cube.solved.apply(algorithm);
 
 // Six times, it takes the cube back to where it was.
-print(algorithm.apply(Cube.solved, n: 6).isSolved); // true
+print(Cube.solved.apply(algorithm, n: 6).isSolved); // true
+
+// The cube after each move, as to show them one by one.
+for (final step in algorithm.steps(Cube.solved)) {
+  print(step.definition);
+}
+
+// Algorithms can be added, inverted and simplified.
+final twice = algorithm + algorithm;
+final back = algorithm.inverse(); // U R U' R'
+final nothing = (algorithm + back).simplify(); // No moves.
 ```
+
+`Algorithm.parse` reads the usual notation, with the turns of two layers (`r`
+or `Rw`), the turns of the layers between two faces (`M`, `E` and `S`) and the
+rotations of the cube (`x`, `y` and `z`). As a `Move` is the turn of a face,
+they become the turns of faces that do the same to the cube:
+
+```dart
+print(Algorithm.parse("r U r'")); // L F L'
+print(Algorithm.parse('M2 U M2 U2 M2 U M2')); // R2 L2 D R2 L2 U2 R2 L2 D R2 L2
+```
+
+`Algorithm.tryParse` and `Move.tryParse` return `null` for a text that is not
+valid, instead of throwing.
 
 ### Solving
 
@@ -93,6 +124,10 @@ print(solution?.length); // 21
 // With other limits.
 final shorter = cube.solve(maxDepth: 20, timeout: const Duration(minutes: 1));
 
+// The shortest one that is found in a second, or the first one of at most 20
+// moves.
+final best = cube.solveBest(timeout: const Duration(seconds: 1));
+
 // Shorter and shorter solutions, until the timeout is exceeded.
 await for (final s in cube.solveDeeply(timeout: const Duration(minutes: 1))) {
   print('${s.length} moves in ${s.elapsedTime}: $s');
@@ -102,6 +137,10 @@ await for (final s in cube.solveDeeply(timeout: const Duration(minutes: 1))) {
 The search is synchronous and may take long with a low `maxDepth`. In an
 application, run it in another isolate, with `Isolate.run` or Flutter's
 `compute`.
+
+The first cube that is solved waits for the tables of the algorithm to be
+decoded. `kociemba.warmUp()` decodes them before, when it suits the
+application.
 
 ### From a cube to another
 
@@ -114,20 +153,38 @@ final to = Cube.from('RRRUUFRLBLDFRRDULLUBDBFUULLRUFFDFLLDBFBRLUURFDDDBBBFDB');
 final solution = from.solveTo(to, maxDepth: 20);
 ```
 
-From the solved cube, that is a scramble for a case, like the one that an
-algorithm solves:
+From the solved cube, they are a scramble: for a random cube, as in a
+competition, or for a case, like the one that an algorithm solves.
 
 ```dart
+// The moves to a random cube.
+final scramble = Cube.solved.solveTo(Cube.random());
+
 // The case of the last layer that Sune solves.
 final sune = Algorithm.parse("R U R' U R U2 R'");
 final suneCase = sune.inverse().apply(Cube.solved);
 
-final scramble = Cube.solved.solveTo(suneCase);
-print(scramble); // R U2 R' U' R U' R'
+print(Cube.solved.solveTo(suneCase)); // R U2 R' U' R U' R'
 ```
 
 The same cubes always give the same moves. They are the solution of the cube
 that `from.patternize(to)` gives.
+
+### Reading the cube
+
+```dart
+// The colors of a face, row by row, and of a facelet.
+final up = cube.face(Color.up);
+final center = cube.colorAt(Facelet.f5);
+
+// The piece that is in a position, and how it is turned there.
+final (:corner, :orientation) = cube.cornerAt(Corner.upRightFront);
+final flipped = cube.edgeAt(Edge.upFront).orientation == 1;
+
+// The facelets of a position, and the colors of a piece.
+print(Corner.upRightFront.facelets); // [Facelet.u9, Facelet.r1, Facelet.f3]
+print(Edge.upFront.colors); // [Color.up, Color.front]
+```
 
 ### JSON and SVG
 
@@ -142,6 +199,9 @@ File('cube.svg').writeAsStringSync(svg);
 
 // Rotated first, to show other faces.
 final back = cube.svg(orientation: const [Rotation.y(2)]);
+
+// Or of its six faces, unfolded.
+final net = cube.svgNet();
 ```
 
 ## Cube string notation

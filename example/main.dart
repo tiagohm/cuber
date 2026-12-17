@@ -3,11 +3,11 @@
 import 'package:cuber/cuber.dart';
 
 /// Solves the cube given as argument, as the colors of its facelets in the
-/// order U, R, F, D, L and B, or a scrambled one without arguments.
+/// order U, R, F, D, L and B, or a random one without arguments.
 ///
 ///     dart run example/main.dart BLRRULDLRFDDBRFLFRFFUBFULRDBBFUDRFRBLDRULDUFUBBDDBLUUL
 Future<void> main(List<String> args) async {
-  final cube = args.isEmpty ? Cube.scrambled() : Cube.from(args.first);
+  final cube = args.isEmpty ? Cube.random() : Cube.from(args.first);
 
   print(cube.prettyDefinition);
 

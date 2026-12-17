@@ -10,26 +10,25 @@ final class Move {
   /// A move can't be both [inverted] and [double].
   const Move(this.color, {this.inverted = false, this.double = false}) : assert(!inverted || !double);
 
+  /// Creates the [Move] that turns the face of a [color] a number of
+  /// [quarterTurns] clockwise, or counterclockwise if it is negative.
+  ///
+  /// Throws an [ArgumentError] for a multiple of 4, which is no move.
+  factory Move.of(Color color, int quarterTurns) => switch (quarterTurns % 4) {
+    1 => Move(color),
+    2 => Move(color, double: true),
+    3 => Move(color, inverted: true),
+    _ => throw ArgumentError.value(quarterTurns, 'quarterTurns', 'Not a turn of the face'),
+  };
+
   /// Parses a [move] from [String]: the letter of a face, optionally followed
   /// by `'` (counterclockwise) or `2` (double turn).
   ///
   /// The typographic apostrophe `’` and the prime `′` are taken as `'`.
   ///
-  /// Throws an [ArgumentError] if the [move] is invalid.
-  factory Move.parse(String move) {
-    if (move.isEmpty || move.length > 2) {
-      throw ArgumentError.value(move, 'move', 'Invalid move');
-    }
-
-    final color = Color.of(move[0].toUpperCase());
-
-    return switch (move.substring(1)) {
-      '' => Move(color),
-      "'" || '’' || '′' => Move(color, inverted: true),
-      '2' => Move(color, double: true),
-      _ => throw ArgumentError.value(move, 'move', 'Invalid move'),
-    };
-  }
+  /// Throws an [ArgumentError] if the [move] is invalid. A lowercase letter
+  /// is: it's the turn of two layers, which `Algorithm.parse` takes.
+  factory Move.parse(String move) => tryParse(move) ?? (throw ArgumentError.value(move, 'move', 'Invalid move'));
 
   /// Picks a random [Move], using [random] as the source of randomness if
   /// given.
@@ -121,6 +120,31 @@ final class Move {
   ];
 
   static final _random = Random();
+
+  /// Parses a [move] as [Move.parse] does, but returns `null` if it is
+  /// invalid.
+  static Move? tryParse(String move) {
+    if (move.isEmpty || move.length > 2) return null;
+
+    final color = Color.tryOf(move[0]);
+
+    if (color == null) return null;
+
+    return switch (move.substring(1)) {
+      '' => Move(color),
+      "'" || '’' || '′' => Move(color, inverted: true),
+      '2' => Move(color, double: true),
+      _ => null,
+    };
+  }
+
+  /// The number of clockwise quarter turns of this move: 1, 2 for a [double]
+  /// one, or 3 for an [inverted] one.
+  int get quarterTurns => switch (this) {
+    Move(inverted: true) => 3,
+    Move(double: true) => 2,
+    _ => 1,
+  };
 
   /// Inverts the [Move].
   Move inverse() => switch (this) {

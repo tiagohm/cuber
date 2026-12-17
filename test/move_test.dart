@@ -6,7 +6,6 @@ import 'package:test/test.dart';
 void main() {
   test('parse', () {
     expect(Move.parse('U'), Move.up);
-    expect(Move.parse('u'), Move.up);
     expect(Move.parse("R'"), Move.rightInv);
     expect(Move.parse('B2'), Move.bottomDouble);
 
@@ -16,8 +15,42 @@ void main() {
   });
 
   test('parse rejects invalid moves', () {
-    for (final move in ['', 'X', "U'2", 'U3', "'", '2U', ' U', 'U ', 'UU', 'U`', '’']) {
+    for (final move in ['', 'X', "U'2", 'U3', "'", '2U', ' U', 'U ', 'UU', 'U`', '’', 'u', 'Rw', 'M', 'x']) {
       expect(() => Move.parse(move), throwsArgumentError, reason: move);
+      expect(Move.tryParse(move), isNull, reason: move);
+    }
+  });
+
+  test('tryParse', () {
+    expect(Move.tryParse('U'), Move.up);
+    expect(Move.tryParse("R'"), Move.rightInv);
+    expect(Move.tryParse('R’'), Move.rightInv);
+    expect(Move.tryParse('B2'), Move.bottomDouble);
+
+    for (final move in Move.values) {
+      expect(Move.tryParse(move.toString()), move);
+    }
+  });
+
+  test('quarter turns', () {
+    expect(Move.up.quarterTurns, 1);
+    expect(Move.upDouble.quarterTurns, 2);
+    expect(Move.upInv.quarterTurns, 3);
+
+    for (final move in Move.values) {
+      expect(Move.of(move.color, move.quarterTurns), move);
+      expect(move.quarterTurns + move.inverse().quarterTurns, 4);
+    }
+
+    // Any number of them, clockwise or not.
+    expect(Move.of(Color.left, 5), Move.left);
+    expect(Move.of(Color.left, 6), Move.leftDouble);
+    expect(Move.of(Color.left, -1), Move.leftInv);
+    expect(Move.of(Color.left, -2), Move.leftDouble);
+    expect(Move.of(Color.left, -3), Move.left);
+
+    for (final quarterTurns in [0, 4, -4, 8]) {
+      expect(() => Move.of(Color.left, quarterTurns), throwsArgumentError, reason: '$quarterTurns');
     }
   });
 

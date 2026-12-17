@@ -45,6 +45,11 @@ final class KociembaSolver extends Solver {
   static const _slices = Tables.slices;
   static const _sliceOrders = Tables.sliceOrders;
 
+  /// Decodes the tables of the algorithm, which the first cube that is solved
+  /// waits for otherwise.
+  @override
+  void warmUp() => Tables.instance;
+
   @override
   Solution? solve(Cube cube, {int maxDepth = Solver.defaultMaxDepth, Duration timeout = Solver.defaultTimeout}) {
     if (cube.isNotOk) {

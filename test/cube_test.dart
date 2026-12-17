@@ -1147,6 +1147,288 @@ void main() {
     }
   });
 
+  test('random cube', () {
+    final cubes = [for (var seed = 0; seed < 200; seed++) Cube.random(random: Random(seed))];
+
+    for (final cube in cubes) {
+      expect(cube.verify(), CubeStatus.ok);
+    }
+
+    expect(cubes.toSet(), hasLength(cubes.length));
+    expect(Cube.random(random: Random(7)), Cube.random(random: Random(7)));
+    expect(Cube.random().isOk, true);
+    expect(Cube.random(), isNot(Cube.random()));
+
+    // Any piece anywhere, in any orientation, and both parities.
+    for (final position in Corner.values) {
+      expect({for (final cube in cubes) cube.cornerAt(position).corner}, hasLength(Corner.count));
+      expect({for (final cube in cubes) cube.cornerAt(position).orientation}, {0, 1, 2});
+    }
+
+    for (final position in Edge.values) {
+      expect({for (final cube in cubes) cube.edgeAt(position).edge}, hasLength(Edge.count));
+      expect({for (final cube in cubes) cube.edgeAt(position).orientation}, {0, 1});
+    }
+
+    expect({for (final cube in cubes) cube.computeCornerParity()}, {0, 1});
+
+    // The moves that scramble the solved cube into one of them.
+    final scramble = Cube.solved.solveTo(cubes.first)!;
+    expect(scramble.algorithm.apply(Cube.solved), cubes.first);
+    expect(cubes.first.solve()!.algorithm.apply(cubes.first), Cube.solved);
+  });
+
+  test('tryFrom and tryOf return null for what from and of reject', () {
+    const solved = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB';
+    const definition = 'DRLUUBFBRBLURRLRUBLRDDFDLFUFUFFDBRDUBRUFLLFDDBFLUBLRBD';
+
+    expect(Cube.tryFrom(solved), Cube.solved);
+    expect(Cube.tryFrom(definition), Cube.from(definition));
+    expect(Cube.tryOf(Cube.checkerboard.colors), Cube.checkerboard);
+
+    final rejected = [
+      '',
+      'UUU',
+      '${solved}U',
+      solved.replaceFirst('U', 'X'),
+      solved.toLowerCase(),
+      // The centers of two faces with the same color.
+      solved.replaceRange(22, 23, 'B'),
+    ];
+
+    for (final text in rejected) {
+      expect(Cube.tryFrom(text), isNull, reason: text);
+      expect(() => Cube.from(text), throwsArgumentError, reason: text);
+    }
+
+    expect(Cube.tryOf(const [Color.up]), isNull);
+    expect(Cube.tryOf(List.filled(54, Color.up)), isNull);
+    expect(() => Cube.of(List.filled(54, Color.up)), throwsArgumentError);
+
+    // A cube that is not ok is a cube.
+    final twisted = Cube.tryFrom(solved.replaceRange(8, 10, 'FU').replaceRange(20, 21, 'R'))!;
+    expect(twisted.verify(), CubeStatus.twistedCorner);
+  });
+
+  test('whitespace in a definition is ignored', () {
+    const definition = 'DRLUUBFBR BLURRLRUB LRDDFDLFU FUFFDBRDU BRUFLLFDD BFLUBLRBD';
+    final cube = Cube.from(definition.replaceAll(' ', ''));
+
+    expect(Cube.from(definition), cube);
+    expect(Cube.tryFrom(definition), cube);
+    expect(Cube.from('  ${definition.replaceAll(' ', '\n\t')}\r\n'), cube);
+    expect(() => Cube.from(definition.replaceFirst('D', ' ')), throwsArgumentError);
+  });
+
+  test('fromStickers takes the colors from the centers of the faces', () {
+    // White on the up face and green on the front one.
+    expect(Cube.fromStickers('WWWWWWWWW RRRRRRRRR GGGGGGGGG YYYYYYYYY OOOOOOOOO BBBBBBBBB'), Cube.solved);
+
+    final cube = Cube.feliksZemdegs422;
+    String stickers(String letters) =>
+        cube.definition.split('').map((letter) => letters['URFDLB'.indexOf(letter)]).join();
+
+    expect(Cube.fromStickers(stickers('WRGYOB')), cube);
+    expect(Cube.fromStickers(stickers('012345')), cube);
+    expect(Cube.fromStickers(stickers('ubdfrl')), cube);
+    expect(Cube.fromStickers(cube.definition), cube);
+
+    const solved = 'WWWWWWWWWRRRRRRRRRGGGGGGGGGYYYYYYYYYOOOOOOOOOBBBBBBBBB';
+
+    for (final text in [
+      '',
+      solved.substring(1),
+      '${solved}W',
+      // The centers of two faces with the same sticker.
+      solved.replaceRange(22, 23, 'B'),
+      // A sticker that no center has.
+      solved.replaceRange(0, 1, 'X'),
+    ]) {
+      expect(() => Cube.fromStickers(text), throwsArgumentError, reason: text);
+    }
+
+    // Stickers that make no piece.
+    expect(Cube.fromStickers(solved.replaceRange(0, 1, 'R')).verify(), CubeStatus.missingCorner);
+  });
+
+  test('apply', () {
+    final algorithm = Algorithm.parse("R U R' U'");
+
+    expect(Cube.solved.apply(algorithm), algorithm.apply(Cube.solved));
+    expect(Cube.solved.apply(algorithm), isNot(Cube.solved));
+    expect(Cube.solved.apply(algorithm, n: 6), Cube.solved);
+    expect(Cube.checkerboard.apply(Algorithm.empty), Cube.checkerboard);
+    expect(Cube.checkerboard.apply(algorithm).apply(algorithm.inverse()), Cube.checkerboard);
+  });
+
+  test('colors of a face and of a facelet', () {
+    const definition = 'DRLUUBFBRBLURRLRUBLRDDFDLFUFUFFDBRDUBRUFLLFDDBFLUBLRBD';
+    final cube = Cube.from(definition);
+
+    for (final face in Color.values) {
+      expect(
+        cube.face(face).map((color) => color.letter).join(),
+        definition.substring(face.index * 9, face.index * 9 + 9),
+      );
+      expect(Cube.solved.face(face), List.filled(9, face));
+    }
+
+    for (final facelet in Facelet.values) {
+      expect(cube.colorAt(facelet), cube.colors[facelet.index]);
+      expect(cube.colorAt(facelet).letter, definition[facelet.index]);
+      expect(Cube.solved.colorAt(facelet), facelet.face);
+    }
+
+    // The up face takes the colors of the right face to the front one.
+    final turned = Cube.solved.move(Move.up);
+    expect(turned.face(Color.front).map((color) => color.letter).join(), 'RRRFFFFFF');
+    expect(turned.colorAt(Facelet.f1), Color.right);
+    expect(turned.colorAt(Facelet.f5), Color.front);
+  });
+
+  test('pieces in their positions', () {
+    for (final position in Corner.values) {
+      expect(Cube.solved.cornerAt(position), (corner: position, orientation: 0));
+    }
+
+    for (final position in Edge.values) {
+      expect(Cube.solved.edgeAt(position), (edge: position, orientation: 0));
+    }
+
+    final right = Cube.solved.move(Move.right);
+    expect(right.cornerAt(Corner.upRightFront), (corner: Corner.downFrontRight, orientation: 2));
+    expect(right.cornerAt(Corner.upBottomRight), (corner: Corner.upRightFront, orientation: 1));
+    expect(right.cornerAt(Corner.upFrontLeft), (corner: Corner.upFrontLeft, orientation: 0));
+    expect(right.edgeAt(Edge.upRight), (edge: Edge.frontRight, orientation: 0));
+    expect(right.edgeAt(Edge.upFront), (edge: Edge.upFront, orientation: 0));
+
+    // The front face flips its edges.
+    expect(Cube.solved.move(Move.front).edgeAt(Edge.upFront), (edge: Edge.frontLeft, orientation: 1));
+
+    // They are where the colors of the cube say.
+    final cube = Cube.random(random: Random(3));
+
+    for (final position in Corner.values) {
+      final (:corner, :orientation) = cube.cornerAt(position);
+
+      for (var i = 0; i < 3; i++) {
+        expect(cube.colorAt(position.facelets[(i + orientation) % 3]), corner.colors[i]);
+      }
+    }
+
+    for (final position in Edge.values) {
+      final (:edge, :orientation) = cube.edgeAt(position);
+
+      for (var i = 0; i < 2; i++) {
+        expect(cube.colorAt(position.facelets[(i + orientation) % 2]), edge.colors[i]);
+      }
+    }
+  });
+
+  test('patterns by their names', () {
+    expect(Cube.patterns, hasLength(16));
+    expect(Cube.patterns['checkerboard'], Cube.checkerboard);
+    expect(Cube.patterns['cubeInCubeInCube'], Cube.cubeInCubeInCube);
+    expect(Cube.patterns['sixTs'], Cube.sixTs);
+    expect(Cube.patterns.keys.first, 'checkerboard');
+    expect(Cube.patterns.values.toSet(), hasLength(16));
+    expect(Cube.patterns.values.every((cube) => cube.isOk && !cube.isSolved), true);
+    expect(() => Cube.patterns['solved'] = Cube.solved, throwsUnsupportedError);
+  });
+
+  test('solveBest returns the shortest solution that is found', () {
+    final cube = Cube.from('BLRRULDLRFDDBRFLFRFFUBFULRDBBFUDRFRBLDRULDUFUBBDDBLUUL');
+
+    // Its solutions are found with 21, 20, 19 and 18 moves, each one in much
+    // more time than the one before.
+    final best = cube.solveBest()!;
+    expect(best.length, 20);
+    expect(best.algorithm.apply(cube), Cube.solved);
+    expect(kociemba.solveBest(cube), best);
+
+    expect(cube.solveBest(targetLength: 25), cube.solve());
+    expect(cube.solveBest(targetLength: 21)!.length, 21);
+    expect(cube.solveBest(targetLength: 19)!.length, 19);
+
+    // The best one in the time that there is, without a number of moves to
+    // stop at.
+    final sw = Stopwatch()..start();
+    final inTime = cube.solveBest(targetLength: 0, timeout: const Duration(milliseconds: 700))!;
+
+    expect(sw.elapsed, lessThan(const Duration(seconds: 6)));
+    expect(inTime.length, inInclusiveRange(18, 21));
+    expect(inTime.algorithm.apply(cube), Cube.solved);
+    expect(inTime.elapsedTime, lessThanOrEqualTo(sw.elapsed));
+
+    expect(cube.solveBest(timeout: Duration.zero), isNull);
+    expect(Cube.solved.solveBest(), Solution.empty);
+    expect(Cube.solved.move(Move.up).solveBest().toString(), "U'");
+    expect(Cube.fromJson({...Cube.solved.toJson(), 'co': List.filled(8, 1)}).solveBest(), isNull);
+  });
+
+  test('solvers that are not the default one', () {
+    final cube = Cube.solved.move(Move.up);
+    final solver = _FixedSolver();
+
+    // It returns the same solution, whatever it is asked for, so the search
+    // for a shorter one ends.
+    expect(cube.solve(solver: solver), solver.solution);
+    expect(cube.solveBest(solver: solver, targetLength: 1), solver.solution);
+    expect(solver.calls, lessThanOrEqualTo(1 + Solver.defaultMaxDepth));
+    expect(cube.solveBest(solver: solver, targetLength: 5), solver.solution);
+    expect(cube.solveTo(Cube.solved, solver: solver), solver.solution);
+
+    expect(cube.solveDeeply(solver: solver), emitsInOrder([solver.solution, emitsDone]));
+
+    // Nothing to get ready, unlike the tables of the default one.
+    solver.warmUp();
+    kociemba.warmUp();
+    const KociembaSolver().warmUp();
+    expect(cube.solve().toString(), "U'");
+  });
+
+  test('svgNet', () {
+    int count(String svg, String text) => text.allMatches(svg).length;
+
+    final svg = Cube.solved.svgNet();
+    expect(
+      svg,
+      startsWith(
+        '<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1024" height="768" viewBox="0 0 1200 900">',
+      ),
+    );
+    expect(svg, endsWith('</svg>'));
+    // A background for each face, and the facelets.
+    expect(count(svg, '<rect '), 6 + 54);
+
+    for (final color in ['#FFFF00', '#FF9800', '#4CAF50', '#FFFFFF', '#F44336', '#3F51B5']) {
+      expect(count(svg, 'fill="$color"'), 9, reason: color);
+    }
+
+    // The first facelet of each face: up, left, front, right, bottom and down.
+    expect(svg, contains('<rect x="306" y="6" width="88" height="88" rx="12" fill="#FFFF00" />'));
+    expect(svg, contains('<rect x="6" y="306" width="88" height="88" rx="12" fill="#F44336" />'));
+    expect(svg, contains('<rect x="306" y="306" width="88" height="88" rx="12" fill="#4CAF50" />'));
+    expect(svg, contains('<rect x="606" y="306" width="88" height="88" rx="12" fill="#FF9800" />'));
+    expect(svg, contains('<rect x="906" y="306" width="88" height="88" rx="12" fill="#3F51B5" />'));
+    expect(svg, contains('<rect x="306" y="606" width="88" height="88" rx="12" fill="#FFFFFF" />'));
+    // And the last one of the bottom face.
+    expect(svg, contains('<rect x="1106" y="506" width="88" height="88" rx="12" fill="#3F51B5" />'));
+
+    final custom = Cube.solved.svgNet(width: 400, height: 300, colors: const {Color.up: 'red'});
+    expect(custom, contains(' width="400" height="300"'));
+    expect(count(custom, 'fill="red"'), 9);
+    expect(count(custom, 'fill="#FFFF00"'), 0);
+    expect(count(custom, 'fill="#FF9800"'), 9);
+
+    // The facelets of the up face that a turn of the right face takes from
+    // the front one.
+    final turned = Cube.solved.move(Move.right).svgNet();
+    expect(turned, isNot(svg));
+    expect(turned, contains('<rect x="506" y="6" width="88" height="88" rx="12" fill="#4CAF50" />'));
+    expect(turned, contains('<rect x="306" y="6" width="88" height="88" rx="12" fill="#FFFF00" />'));
+  });
+
   test('feliksZemdegs422', () async {
     final feliksZemdegs422 = Cube.feliksZemdegs422;
     expect(feliksZemdegs422.isOk, true);
@@ -1156,6 +1438,19 @@ void main() {
     final yushengDu347 = Cube.yushengDu347;
     expect(yushengDu347.isOk, true);
   });
+}
+
+/// A solver that returns the same solution for any cube.
+final class _FixedSolver extends Solver {
+  final solution = Solution(algorithm: Algorithm.parse("R U R' U' R U R' U' R U R' U'"));
+
+  int calls = 0;
+
+  @override
+  Solution? solve(Cube cube, {int maxDepth = Solver.defaultMaxDepth, Duration timeout = Solver.defaultTimeout}) {
+    calls++;
+    return solution;
+  }
 }
 
 void expectSolution(String definition, Object solution) {

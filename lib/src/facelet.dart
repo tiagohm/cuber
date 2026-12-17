@@ -1,3 +1,5 @@
+import 'package:cuber/src/color.dart';
+
 /// The names of the facelet positions of the cube.
 /// ```
 ///             |************|
@@ -181,5 +183,12 @@ enum Facelet {
   b8,
 
   /// Bottom facelet at position 9.
-  b9,
+  b9;
+
+  /// The face of this facelet.
+  Color get face => Color.values[index ~/ 9];
+
+  /// Whether this is the facelet at the center of its face, which no move
+  /// takes to another face.
+  bool get isCenter => index % 9 == 4;
 }

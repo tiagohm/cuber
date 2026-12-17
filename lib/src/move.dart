@@ -1,11 +1,39 @@
 import 'dart:math';
 
 import 'package:cuber/src/color.dart';
-import 'package:equatable/equatable.dart';
 
-/// Represents a move necessary to solve the cube
-/// using Herbert Kociemba's two-phase algorithm.
-class Move extends Equatable {
+/// A turn of a face of the cube.
+final class Move {
+  /// Creates a [Move] instance of a cube face [color],
+  /// and if the turn is [inverted] or [double].
+  ///
+  /// A move can't be both [inverted] and [double].
+  const Move(this.color, {this.inverted = false, this.double = false}) : assert(!inverted || !double);
+
+  /// Creates the [Move] that turns the face of a [color] a number of
+  /// [quarterTurns] clockwise, or counterclockwise if it is negative.
+  ///
+  /// Throws an [ArgumentError] for a multiple of 4, which is no move.
+  factory Move.of(Color color, int quarterTurns) => switch (quarterTurns % 4) {
+    1 => Move(color),
+    2 => Move(color, double: true),
+    3 => Move(color, inverted: true),
+    _ => throw ArgumentError.value(quarterTurns, 'quarterTurns', 'Not a turn of the face'),
+  };
+
+  /// Parses a [move] from [String]: the letter of a face, optionally followed
+  /// by `'` (counterclockwise) or `2` (double turn).
+  ///
+  /// The typographic apostrophe `’` and the prime `′` are taken as `'`.
+  ///
+  /// Throws an [ArgumentError] if the [move] is invalid. A lowercase letter
+  /// is: it's the turn of two layers, which `Algorithm.parse` takes.
+  factory Move.parse(String move) => tryParse(move) ?? (throw ArgumentError.value(move, 'move', 'Invalid move'));
+
+  /// Picks a random [Move], using [random] as the source of randomness if
+  /// given.
+  factory Move.random([Random? random]) => values[(random ?? _random).nextInt(values.length)];
+
   /// The color of the cube face.
   final Color color;
 
@@ -14,14 +42,6 @@ class Move extends Equatable {
 
   /// The double turn.
   final bool double;
-
-  /// Creates a [Move] instance of a cube face [color],
-  /// and if the turn is [inverted] or [double].
-  const Move(
-    this.color, {
-    this.inverted = false,
-    this.double = false,
-  }) : assert(!inverted || !double);
 
   /// Front clockwise move.
   static const front = Move(Color.front);
@@ -74,7 +94,7 @@ class Move extends Equatable {
   /// Bottom double turn move.
   static const bottomDouble = Move(Color.bottom, double: true);
 
-  /// Double double turn move.
+  /// Down double turn move.
   static const downDouble = Move(Color.down, double: true);
 
   /// The available moves.
@@ -99,48 +119,51 @@ class Move extends Equatable {
     bottomDouble,
   ];
 
-  /// Parses a [move] from [String].
-  factory Move.parse(String move) {
-    if (move.isEmpty || move.length > 2) {
-      throw ArgumentError('Invalid move: $move');
-    }
-
-    final letter = move[0].toUpperCase();
-    final inverted = move.length > 1 && move[1] == "'";
-    final double = move.length > 1 && move[1] == '2';
-    final color = Color.of(letter);
-
-    return Move(color, inverted: inverted, double: double);
-  }
-
   static final _random = Random();
 
-  /// Generates a random [Move].
-  factory Move.random() {
-    final n = _random.nextInt(18);
-    final color = n ~/ 3;
-    final inverted = n % 3 == 2;
-    final double = n % 3 == 1;
+  /// Parses a [move] as [Move.parse] does, but returns `null` if it is
+  /// invalid.
+  static Move? tryParse(String move) {
+    if (move.isEmpty || move.length > 2) return null;
 
-    return Move(
-      Color.values[color],
-      inverted: inverted,
-      double: double,
-    );
+    final color = Color.tryOf(move[0]);
+
+    if (color == null) return null;
+
+    return switch (move.substring(1)) {
+      '' => Move(color),
+      "'" || '’' || '′' => Move(color, inverted: true),
+      '2' => Move(color, double: true),
+      _ => null,
+    };
   }
+
+  /// The number of clockwise quarter turns of this move: 1, 2 for a [double]
+  /// one, or 3 for an [inverted] one.
+  int get quarterTurns => switch (this) {
+    Move(inverted: true) => 3,
+    Move(double: true) => 2,
+    _ => 1,
+  };
 
   /// Inverts the [Move].
-  Move inverse() {
-    return double ? this : Move(color, double: false, inverted: !inverted);
-  }
+  Move inverse() => switch (this) {
+    Move(inverted: true) => Move(color),
+    Move(double: true) => this,
+    _ => Move(color, inverted: true),
+  };
 
   @override
-  String toString() {
-    final a = color.letter;
-    final b = inverted ? "'" : (double ? '2' : '');
-    return '$a$b';
-  }
+  bool operator ==(Object other) =>
+      other is Move && color == other.color && inverted == other.inverted && double == other.double;
 
   @override
-  List<Object> get props => [color, inverted, double];
+  int get hashCode => Object.hash(color, inverted, double);
+
+  @override
+  String toString() => switch (this) {
+    Move(inverted: true) => "${color.letter}'",
+    Move(double: true) => '${color.letter}2',
+    _ => color.letter,
+  };
 }

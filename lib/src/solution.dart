@@ -1,21 +1,20 @@
 import 'package:cuber/src/algorithm.dart';
 import 'package:cuber/src/cube.dart';
 import 'package:cuber/src/move.dart';
-import 'package:equatable/equatable.dart';
 
 /// Represents a list of [Move]s to solve the [Cube].
-class Solution extends Equatable {
+///
+/// Two solutions are equal if they have the same [algorithm], whatever their
+/// [elapsedTime].
+final class Solution {
+  /// Creates a [Solution] instance.
+  const Solution({this.algorithm = Algorithm.empty, this.elapsedTime = Duration.zero});
+
   /// The moves of the [Solution].
   final Algorithm algorithm;
 
   /// Elapsed time to find the [Solution].
   final Duration elapsedTime;
-
-  /// Creates a [Solution] instance.
-  const Solution({
-    this.algorithm = Algorithm.empty,
-    this.elapsedTime = const Duration(),
-  });
 
   /// Empty solution.
   static const empty = Solution();
@@ -30,8 +29,11 @@ class Solution extends Equatable {
   bool get isNotEmpty => !isEmpty;
 
   @override
-  String toString() => algorithm.toString();
+  bool operator ==(Object other) => other is Solution && algorithm == other.algorithm;
 
   @override
-  List<Object> get props => [algorithm];
+  int get hashCode => algorithm.hashCode;
+
+  @override
+  String toString() => algorithm.toString();
 }

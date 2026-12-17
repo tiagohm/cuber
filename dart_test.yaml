@@ -1,0 +1,3 @@
+# The longest searches of the tests take several seconds, and more in the
+# browsers of slow machines.
+timeout: 4x

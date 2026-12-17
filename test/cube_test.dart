@@ -463,7 +463,10 @@ void main() {
     // The last one takes about 10 seconds on the VM, and longer in browsers.
     const count = _isWeb ? 3 : 4;
 
-    expect(cube.solveDeeply().take(count).map((s) => '$s'), emitsInOrder([...solutions.take(count), emitsDone]));
+    expect(
+      cube.solveDeeply(timeout: const Duration(seconds: 90)).take(count).map((s) => '$s'),
+      emitsInOrder([...solutions.take(count), emitsDone]),
+    );
   });
 
   test('solutions are found in less moves and more time', () async {
@@ -811,6 +814,260 @@ void main() {
           .upRightToBottomRight(cube.computeUpRightToBottomRight()),
       cube,
     );
+  });
+
+  test('predefined patterns are valid', () {
+    final patterns = [
+      Cube.checkerboard, Cube.wire, Cube.spiral, Cube.stripes, Cube.crossOne, Cube.crossTwo, //
+      Cube.cubeInCube, Cube.cubeInCubeInCube, Cube.anaconda, Cube.python, Cube.twister, Cube.tetris, //
+      Cube.chickenFeet, Cube.fourSpots, Cube.sixSpots, Cube.sixTs, Cube.feliksZemdegs422, Cube.yushengDu347,
+    ];
+
+    for (final cube in patterns) {
+      expect(cube.verify(), CubeStatus.ok, reason: cube.definition);
+      expect(cube.isSolved, false);
+      expect(Cube.from(cube.definition), cube);
+    }
+
+    expect(patterns.toSet(), hasLength(patterns.length));
+  });
+
+  test('colors that are not the ones of a piece give a cube that is not ok', () {
+    const solved = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB';
+
+    String replace(Map<Facelet, String> letters) {
+      final definition = solved.split('');
+      letters.forEach((facelet, letter) => definition[facelet.index] = letter);
+      return definition.join();
+    }
+
+    // The colors of the up-right-front corner aren't the ones of a corner.
+    var cube = Cube.from(replace({Facelet.r1: 'L', Facelet.f3: 'L'}));
+    expect(cube.verify(), CubeStatus.missingCorner);
+    expect(cube.isSolved, false);
+    expect(cube.solve(), isNull);
+
+    // No up or down color in it.
+    cube = Cube.from(replace({Facelet.u9: 'L'}));
+    expect(cube.verify(), CubeStatus.missingCorner);
+
+    // The up and down colors swapped between two corners, which makes each of
+    // them a corner seen in a mirror.
+    cube = Cube.from(replace({Facelet.u9: 'D', Facelet.d3: 'U'}));
+    expect(cube.verify(), CubeStatus.missingCorner);
+
+    // A corner of the cube, but in two places.
+    cube = Cube.from(replace({Facelet.d3: 'U', Facelet.f9: 'R', Facelet.r7: 'F'}));
+    expect(cube.verify(), CubeStatus.missingCorner);
+
+    // The colors of the up-right edge aren't the ones of an edge.
+    cube = Cube.from(replace({Facelet.r2: 'U'}));
+    expect(cube.verify(), CubeStatus.missingEdge);
+    expect(cube.isSolved, false);
+
+    cube = Cube.from(replace({Facelet.u6: 'L', Facelet.r2: 'L'}));
+    expect(cube.verify(), CubeStatus.missingEdge);
+
+    // Only the centers are right.
+    cube = Cube.from([for (final center in 'URFDLB'.split('')) 'UUUU${center}UUUU'].join());
+    expect(cube.verify(), CubeStatus.missingEdge);
+
+    // Twisted and flipped pieces are pieces of the cube.
+    expect(Cube.from(replace({Facelet.u9: 'F', Facelet.r1: 'U', Facelet.f3: 'R'})).verify(), CubeStatus.twistedCorner);
+    expect(Cube.from(replace({Facelet.u6: 'R', Facelet.r2: 'U'})).verify(), CubeStatus.twistedEdge);
+  });
+
+  test('centers that are not the ones of a cube are rejected', () {
+    const solved = 'UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB';
+
+    String withCenters(String centers) {
+      final definition = solved.split('');
+
+      for (var face = 0; face < 6; face++) {
+        definition[face * 9 + 4] = centers[face];
+      }
+
+      return definition.join();
+    }
+
+    // A color twice, no up color, no right color, and the front and bottom
+    // colors swapped, as in a mirror.
+    for (final centers in ['URFDLF', 'RRFDLB', 'UUFDLB', 'FRFDLB', 'URBDLF', 'DRFULB']) {
+      expect(() => Cube.from(withCenters(centers)), throwsArgumentError, reason: centers);
+    }
+
+    expect(Cube.from(withCenters('URFDLB')), Cube.solved);
+  });
+
+  test('json that is not the one of a cube is rejected', () {
+    final json = Cube.checkerboard.toJson();
+
+    for (final key in ['cp', 'co', 'ep', 'eo']) {
+      final values = json[key] as List<int>;
+
+      for (final Object? value in [
+        null,
+        'x',
+        values.sublist(1),
+        [...values, 0],
+        [...values.sublist(1), -1],
+        [...values.sublist(1), 12],
+        [...values.sublist(1), 0.5],
+        [...values.sublist(1), 'x'],
+      ]) {
+        expect(() => Cube.fromJson({...json, key: value}), throwsArgumentError, reason: '$key: $value');
+      }
+
+      expect(() => Cube.fromJson({...json}..remove(key)), throwsArgumentError, reason: key);
+    }
+
+    // An orientation that no corner or edge has.
+    expect(() => Cube.fromJson({...json, 'co': List.filled(8, 3)}), throwsArgumentError);
+    expect(() => Cube.fromJson({...json, 'eo': List.filled(12, 2)}), throwsArgumentError);
+
+    expect(Cube.fromJson(json), Cube.checkerboard);
+  });
+
+  test('coordinates make valid cubes', () {
+    const solved = Cube.solved;
+    final cube = Cube.feliksZemdegs422;
+
+    expect(solved.twist(solved.computeTwist()), solved);
+    expect(solved.flip(solved.computeFlip()), solved);
+    expect(solved.frontRightToBottomRight(solved.computeFrontRightToBottomRight()), solved);
+    expect(solved.upRightFrontToDownLeftFront(solved.computeUpRightFrontToDownLeftFront()), solved);
+    expect(solved.upRightToDownFront(solved.computeUpRightToDownFront()), solved);
+    expect(solved.upRightFrontToDownLeftBottom(solved.computeUpRightFrontToDownLeftBottom()), solved);
+    expect(solved.upRightToBottomRight(solved.computeUpRightToBottomRight()), solved);
+
+    // Each piece once, whatever the coordinate.
+    bool hasEachPieceOnce(Cube cube) {
+      final json = cube.toJson();
+      return (json['cp'] as List<int>).toSet().length == 8 && (json['ep'] as List<int>).toSet().length == 12;
+    }
+
+    for (final index in [0, 1, 23, 24, 5000, cube.computeFrontRightToBottomRight(), 11879]) {
+      expect(hasEachPieceOnce(solved.frontRightToBottomRight(index)), true, reason: '$index');
+    }
+
+    for (final index in [0, 1, 719, 720, cube.computeUpRightFrontToDownLeftFront(), 20159]) {
+      expect(hasEachPieceOnce(solved.upRightFrontToDownLeftFront(index)), true, reason: '$index');
+    }
+
+    for (final index in [0, 1, 719, 720, cube.computeUpRightToDownFront(), 665279]) {
+      expect(hasEachPieceOnce(solved.upRightToDownFront(index)), true, reason: '$index');
+    }
+
+    expect(hasEachPieceOnce(solved.upRightFrontToDownLeftBottom(40319)), true);
+    expect(hasEachPieceOnce(solved.upRightToBottomRight(479001599)), true);
+    expect(solved.upRightToBottomRight(479001599).computeUpRightToBottomRight(), 479001599);
+    expect(solved.twist(2186).computeTwist(), 2186);
+    expect(solved.flip(2047).computeFlip(), 2047);
+  });
+
+  test('coordinates out of range are rejected', () {
+    const solved = Cube.solved;
+
+    final coordinates = <Cube Function(int), int>{
+      solved.twist: 2186,
+      solved.flip: 2047,
+      solved.frontRightToBottomRight: 11879,
+      solved.upRightFrontToDownLeftFront: 20159,
+      solved.upRightToDownFront: 665279,
+      solved.upRightToUpLeft: 1319,
+      solved.upBottomToDownFront: 1319,
+      solved.upRightFrontToDownLeftBottom: 40319,
+      solved.upRightToBottomRight: 479001599,
+    };
+
+    coordinates.forEach((cube, max) {
+      expect(() => cube(-1), throwsRangeError, reason: '$max');
+      expect(() => cube(max + 1), throwsRangeError, reason: '$max');
+      cube(0);
+      cube(max);
+    });
+  });
+
+  test('coordinates of a cube with missing pieces are rejected', () {
+    // They were computed by rotating the pieces until they were in order,
+    // which never happened without one of them.
+    Cube fromJson(String key, List<int> value) => Cube.fromJson({...Cube.solved.toJson(), key: value});
+
+    final corners = fromJson('cp', [0, 0, 2, 3, 4, 5, 6, 6]);
+    expect(corners.computeUpRightFrontToDownLeftFront, throwsStateError);
+    expect(corners.computeUpRightFrontToDownLeftBottom, throwsStateError);
+    expect(fromJson('cp', [1, 1, 2, 3, 4, 5, 6, 7]).computeUpRightFrontToDownLeftBottom, throwsStateError);
+
+    final edges = fromJson('ep', [0, 0, 2, 3, 3, 5, 6, 7, 8, 8, 10, 10]);
+    expect(edges.computeFrontRightToBottomRight, throwsStateError);
+    expect(edges.computeUpRightToDownFront, throwsStateError);
+    expect(edges.computeUpRightToUpLeft, throwsStateError);
+    expect(edges.computeUpBottomToDownFront, throwsStateError);
+    expect(edges.computeUpRightToBottomRight, throwsStateError);
+
+    // More of those edges than there are in a cube, and less.
+    expect(fromJson('ep', [8, 9, 10, 11, 8, 5, 6, 7, 0, 1, 2, 3]).computeFrontRightToBottomRight, throwsStateError);
+    expect(fromJson('ep', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0]).computeFrontRightToBottomRight, throwsStateError);
+    expect(fromJson('ep', [0, 1, 11, 3, 4, 5, 6, 7, 8, 9, 10, 11]).computeUpRightToUpLeft, throwsStateError);
+
+    // The coordinates that don't depend on the places of the pieces.
+    expect(edges.computeFlip(), 0);
+    expect(corners.computeTwist(), 0);
+    expect(edges.verify(), CubeStatus.missingEdge);
+    expect(corners.verify(), CubeStatus.missingCorner);
+  });
+
+  test('patternize gives the moves from a cube to another', () {
+    final from = Cube.from('UUFLUFBULDLRURUUFBUBBFFLDBRFDBLDRDRRFDLBLDFBRURLFBRDDL');
+    final to = Cube.from('RRRUUFRLBLDFRRDULLUBDBFUULLRUFFDFLLDBFBRLUURFDDDBBBFDB');
+
+    expect(from.patternize(to).solve()!.algorithm.apply(from), to);
+    expect(to.patternize(from).solve()!.algorithm.apply(to), from);
+    expect(from.patternize(from), Cube.solved);
+    expect(from.patternize(Cube.solved), from);
+  });
+
+  test('the timeout of a solution is not exceeded', () {
+    // In less than 18 moves, there is no solution to find in this time.
+    final cube = Cube.from('BLRRULDLRFDDBRFLFRFFUBFULRDBBFUDRFRBLDRULDUFUBBDDBLUUL');
+    final sw = Stopwatch()..start();
+
+    // With the timeout only checked between the depths of the search, it took
+    // several times as long. The limit is far from the timeout, for the
+    // slowest machines.
+    expect(cube.solve(maxDepth: 17, timeout: const Duration(seconds: 3)), isNull);
+    expect(sw.elapsed, lessThan(const Duration(seconds: 8)));
+    expect(sw.elapsed, greaterThanOrEqualTo(const Duration(seconds: 3)));
+
+    expect(cube.solve(timeout: Duration.zero), isNull);
+    expect(cube.solve(timeout: const Duration(seconds: -1)), isNull);
+  });
+
+  test('the timeout of the solutions is not exceeded', () async {
+    final cube = Cube.from('BLRRULDLRFDDBRFLFRFFUBFULRDBBFUDRFRBLDRULDUFUBBDDBLUUL');
+    final sw = Stopwatch()..start();
+    final solutions = await cube.solveDeeply(timeout: const Duration(seconds: 1)).toList();
+
+    expect(sw.elapsed, lessThan(const Duration(seconds: 6)));
+    expect(solutions, isNotEmpty);
+    expect(solutions.first.length, 21);
+    expect(await cube.solveDeeply(timeout: Duration.zero).toList(), isEmpty);
+  });
+
+  test('maximum depth of a solution', () {
+    final cube = Cube.from('BLRRULDLRFDDBRFLFRFFUBFULRDBBFUDRFRBLDRULDUFUBBDDBLUUL');
+
+    // More moves than the search ever needs.
+    expect(cube.solve(maxDepth: 1000).toString(), cube.solve().toString());
+    expect(cube.solve(maxDepth: 0x7fffffff).toString(), cube.solve().toString());
+    expect(cube.solve(maxDepth: 21)!.length, lessThanOrEqualTo(21));
+    expect(cube.solve(maxDepth: 20)!.length, lessThanOrEqualTo(20));
+
+    for (final maxDepth in [0, -1]) {
+      expect(cube.solve(maxDepth: maxDepth), isNull);
+      expect(Cube.solved.move(Move.up).solve(maxDepth: maxDepth), isNull);
+      expect(Cube.solved.solve(maxDepth: maxDepth), Solution.empty);
+    }
   });
 
   test('feliksZemdegs422', () async {

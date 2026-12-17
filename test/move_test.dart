@@ -9,10 +9,14 @@ void main() {
     expect(Move.parse('u'), Move.up);
     expect(Move.parse("R'"), Move.rightInv);
     expect(Move.parse('B2'), Move.bottomDouble);
+
+    // The typographic apostrophe and the prime.
+    expect(Move.parse('R’'), Move.rightInv);
+    expect(Move.parse('R′'), Move.rightInv);
   });
 
   test('parse rejects invalid moves', () {
-    for (final move in ['', 'X', "U'2", 'U3', "'", '2U']) {
+    for (final move in ['', 'X', "U'2", 'U3', "'", '2U', ' U', 'U ', 'UU', 'U`', '’']) {
       expect(() => Move.parse(move), throwsArgumentError, reason: move);
     }
   });

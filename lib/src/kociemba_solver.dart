@@ -19,20 +19,43 @@ import 'package:cuber/src/tables/up_right_front_to_down_left_front_move_table.da
 import 'package:cuber/src/tables/up_right_to_down_front_move_table.dart';
 import 'package:cuber/src/tables/up_right_to_up_left_move_table.dart';
 
+/// The state of a search, by the number of moves done.
 final class _Search {
-  final ax = List.filled(31, 0);
-  final po = List.filled(31, 0);
-  final flip = List.filled(31, 0);
-  final twist = List.filled(31, 0);
-  final slice = List.filled(31, 0);
-  final parity = List.filled(31, 0);
-  final upRightFrontToDownLeftFront = List.filled(31, 0);
-  final frontRightToBottomRight = List.filled(31, 0);
-  final upRightToUpLeft = List.filled(31, 0);
-  final upBottomToDownFront = List.filled(31, 0);
-  final upRightToDownFront = List.filled(31, 0);
-  final minDistPhaseOne = List.filled(31, 0);
-  final minDistPhaseTwo = List.filled(31, 0);
+  /// A search of at most [maxDepth] moves, whose last state is at [maxDepth].
+  _Search() : this._(maxDepth + 1);
+
+  _Search._(int length)
+    : ax = List.filled(length, 0),
+      po = List.filled(length, 0),
+      flip = List.filled(length, 0),
+      twist = List.filled(length, 0),
+      slice = List.filled(length, 0),
+      parity = List.filled(length, 0),
+      upRightFrontToDownLeftFront = List.filled(length, 0),
+      frontRightToBottomRight = List.filled(length, 0),
+      upRightToUpLeft = List.filled(length, 0),
+      upBottomToDownFront = List.filled(length, 0),
+      upRightToDownFront = List.filled(length, 0),
+      minDistPhaseOne = List.filled(length, 0),
+      minDistPhaseTwo = List.filled(length, 0);
+
+  final List<int> ax;
+  final List<int> po;
+  final List<int> flip;
+  final List<int> twist;
+  final List<int> slice;
+  final List<int> parity;
+  final List<int> upRightFrontToDownLeftFront;
+  final List<int> frontRightToBottomRight;
+  final List<int> upRightToUpLeft;
+  final List<int> upBottomToDownFront;
+  final List<int> upRightToDownFront;
+  final List<int> minDistPhaseOne;
+  final List<int> minDistPhaseTwo;
+
+  /// The most moves of a search, as in the original algorithm: many more than
+  /// the ones of the longest solution that it finds.
+  static const maxDepth = 30;
 }
 
 /// Default instance of [KociembaSolver] class.
@@ -62,6 +85,9 @@ final class KociembaSolver extends Solver {
     final upBottomToDownFront = cube.computeUpBottomToDownFront();
     // final upRightToDownFront = cube.computeUpRightToDownFront();
 
+    // A search never gets to that depth, so a larger one makes no difference.
+    maxDepth = min(maxDepth, _Search.maxDepth);
+
     final search = _Search();
     search.po[0] = 0;
     search.ax[0] = 0;
@@ -79,6 +105,8 @@ final class KociembaSolver extends Solver {
     var busy = false;
     var depthPhaseOne = 1;
     final sw = Stopwatch()..start();
+    final timeoutInMicroseconds = timeout.inMicroseconds;
+    var exhausted = 0;
 
     while (true) {
       do {
@@ -95,11 +123,16 @@ final class KociembaSolver extends Solver {
           do {
             // increment axis
             if (++search.ax[n] > 5) {
-              if (n == 0) {
-                if (sw.elapsed > timeout) {
-                  return null;
-                }
+              // Checked wherever the search goes back, and not only at its
+              // first move, where it would wait for the end of a depth: each
+              // one takes many times as long as the one before it. The clock
+              // is only read once in 1024 times, which take less than a
+              // millisecond, starting with the first one.
+              if ((exhausted++ & 0x3ff) == 0 && sw.elapsedMicroseconds > timeoutInMicroseconds) {
+                return null;
+              }
 
+              if (n == 0) {
                 if (depthPhaseOne >= maxDepth) {
                   return null;
                 } else {

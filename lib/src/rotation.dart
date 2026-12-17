@@ -35,7 +35,12 @@ final class Rotation {
   ///
   /// Rotates the entire cube until the [Color.up] center is on the up face
   /// and the [Color.right] center is on the right face.
+  ///
+  /// Returns a new list: the [definition] is not changed.
+  /// Throws an [ArgumentError] if the [definition] doesn't have 54 colors.
   static List<Color> correctOrientation(List<Color> definition) {
+    _checkLength(definition);
+
     // The faces are in the order U, R, F, D, L, B.
     definition = rotate(definition, switch (_faceOf(definition, Color.up)) {
       1 => const Rotation.z(3),
@@ -56,16 +61,29 @@ final class Rotation {
   }
 
   /// Applies the [rotation] to a [Cube] [definition] colors.
+  ///
+  /// Returns a new list: the [definition] is not changed.
+  /// Throws an [ArgumentError] if the [definition] doesn't have 54 colors.
   static List<Color> rotate(List<Color> definition, Rotation rotation) {
+    _checkLength(definition);
+
+    var colors = List.of(definition);
+
     for (var i = 0; i < rotation.n; i++) {
-      definition = switch (rotation.axis) {
-        Axis.x => _rotateX(definition),
-        Axis.y => _rotateY(definition),
-        Axis.z => _rotateZ(definition),
+      colors = switch (rotation.axis) {
+        Axis.x => _rotateX(colors),
+        Axis.y => _rotateY(colors),
+        Axis.z => _rotateZ(colors),
       };
     }
 
-    return definition;
+    return colors;
+  }
+
+  static void _checkLength(List<Color> definition) {
+    if (definition.length != 54) {
+      throw ArgumentError('The definition must have 54 colors, but has ${definition.length}');
+    }
   }
 
   /// The index of the face whose center has the [color], or -1 if there is

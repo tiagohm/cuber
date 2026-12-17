@@ -89,9 +89,31 @@ void main() {
   test('rotate does not change its input', () {
     final colors = _colors(_definition);
 
-    for (final rotation in const [Rotation.x(), Rotation.y(), Rotation.z()]) {
-      Rotation.rotate(colors, rotation);
+    for (final rotation in const [Rotation.none, Rotation.x(), Rotation.y(), Rotation.z(), Rotation.y(4)]) {
+      final rotated = Rotation.rotate(colors, rotation);
+      expect(identical(rotated, colors), false);
       expect(colors, _colors(_definition));
+
+      // Nor is it changed through the result.
+      rotated[0] = rotated[0] == Color.up ? Color.down : Color.up;
+      expect(colors, _colors(_definition));
+    }
+
+    final corrected = Rotation.correctOrientation(colors);
+    expect(identical(corrected, colors), false);
+    expect(corrected, colors);
+  });
+
+  test('definitions without 54 colors are rejected', () {
+    for (final colors in [
+      <Color>[],
+      Cube.solved.colors.sublist(1),
+      [...Cube.solved.colors, Color.up],
+    ]) {
+      expect(() => Rotation.rotate(colors, const Rotation.x()), throwsArgumentError);
+      expect(() => Rotation.rotate(colors, Rotation.none), throwsArgumentError);
+      expect(() => Rotation.correctOrientation(colors), throwsArgumentError);
+      expect(() => Cube.of(colors), throwsArgumentError);
     }
   });
 

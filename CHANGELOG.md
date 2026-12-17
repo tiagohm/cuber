@@ -16,9 +16,29 @@ This release modernizes the package for Dart 3.
   unmodifiable lists do, instead of an `UnimplementedError`.
 - `Move.parse` rejects a move whose second character isn't `'` or `2`.
   Before, `U3` was read as `U`.
+- `Cube.from` and `Cube.of` throw an `ArgumentError` when the centers of the
+  faces aren't the ones of a cube. Before, the centers were only used to
+  reorient the cube.
+- `Cube.fromJson` throws an `ArgumentError` when the object isn't the one of a
+  cube, instead of a `TypeError`, a `RangeError` or a broken cube.
+- The methods that make a cube from a coordinate, like `Cube.twist`, throw a
+  `RangeError` when it's out of range.
 
 ### Fixes
 
+- The `timeout` of `solve` and `solveDeeply` is no longer exceeded. It was only
+  checked between the depths of the search, each of which takes many times as
+  long as the one before it, so a search could go on long after its timeout.
+- `Cube.from` and `Cube.of` no longer take colors that no piece of the cube has
+  for a valid cube. A corner or an edge with wrong colors could be read as the
+  piece of that place, as in the solved cube, and a corner seen in a mirror was
+  read as another corner. Now those cubes have a piece twice, so they are
+  never ok: `verify` finds a missing corner or edge in them.
+- `Cube.frontRightToBottomRight` now places the edges of the up and down faces.
+  It left the same edge in their eight places.
+- The methods that compute a coordinate from the places of the pieces, like
+  `Cube.computeUpRightToDownFront`, throw a `StateError` for a cube with
+  missing pieces. Before, they could never return.
 - Fixed the reorientation of `Cube.from`, `Cube.of` and
   `Rotation.correctOrientation`, which only gave the right cube for 8 of the
   24 orientations.
@@ -32,6 +52,10 @@ This release modernizes the package for Dart 3.
 
 - New `random` parameter in `Cube.scrambled`, `Algorithm.scramble` and
   `Move.random`, for reproducible scrambles.
+- `Algorithm.parse` ignores any whitespace, like tabs and line breaks, and the
+  typographic apostrophe (`’`) and the prime (`′`) are read as `'`.
+- `Rotation.rotate` and `Rotation.correctOrientation` always return a new list,
+  and throw an `ArgumentError` for a list without 54 colors.
 - Stricter static analysis, API documentation for every public member and a
   runnable example.
 

@@ -14,11 +14,21 @@ void main() {
     expect(Algorithm.parse(moves.join()).moves, moves);
     expect(Algorithm.parse("(R U R' U') [F2 B2]"), [...sexyMove, Move.frontDouble, Move.bottomDouble]);
     expect(Algorithm.parse(''), isEmpty);
+    expect(Algorithm.parse(' \t\r\n'), isEmpty);
+
+    // As it comes from a text with lines, tabs and typographic apostrophes.
+    expect(Algorithm.parse("R U R’ U′\n\tR'U'\r\n(F2)\u00a0B2"), [
+      ...sexyMove,
+      Move.rightInv,
+      Move.upInv,
+      Move.frontDouble,
+      Move.bottomDouble,
+    ]);
     expect(Algorithm.parse(''), Algorithm.empty);
   });
 
   test('parse rejects invalid moves', () {
-    for (final text in ['X', "U''", 'U 3', "'U"]) {
+    for (final text in ['X', "U''", 'U 3', "'U", "U2'", 'U22', 'R, U', '2']) {
       expect(() => Algorithm.parse(text), throwsArgumentError, reason: text);
     }
   });

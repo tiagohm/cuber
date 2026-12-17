@@ -53,13 +53,17 @@ final cubeInCube = Cube.cubeInCube;
 The cube may be given in any orientation: `Cube.from` and `Cube.of` rotate it
 until the `U` center is on the up face and the `R` center is on the right face.
 
-A cube that was assembled wrongly can't be solved. Check it with `verify`:
+A cube that was assembled wrongly, or whose colors were read wrongly, can't be
+solved. Check it with `verify`:
 
 ```dart
 if (cube.isNotOk) {
   print(cube.verify()); // CubeStatus.twistedCorner, for example.
 }
 ```
+
+`Cube.from` and `Cube.of` throw an `ArgumentError` for what can't be a cube at
+all: a definition without 54 colors, or whose centers aren't the six colors.
 
 ### Moves and algorithms
 

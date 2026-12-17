@@ -26,10 +26,10 @@ abstract class Solver {
     final solutions = <Solution>{};
     final sw = Stopwatch()..start();
 
-    while (sw.elapsed < timeout) {
+    while (maxDepth > 0 && sw.elapsed < timeout) {
       final s = solve(cube, maxDepth: maxDepth, timeout: timeout - sw.elapsed);
 
-      if (maxDepth <= 0 || s == null || s.isEmpty) break;
+      if (s == null || s.isEmpty) break;
 
       if (solutions.add(s)) {
         yield Solution(algorithm: s.algorithm, elapsedTime: sw.elapsed);

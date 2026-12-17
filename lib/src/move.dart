@@ -6,10 +6,14 @@ import 'package:cuber/src/color.dart';
 final class Move {
   /// Creates a [Move] instance of a cube face [color],
   /// and if the turn is [inverted] or [double].
+  ///
+  /// A move can't be both [inverted] and [double].
   const Move(this.color, {this.inverted = false, this.double = false}) : assert(!inverted || !double);
 
   /// Parses a [move] from [String]: the letter of a face, optionally followed
   /// by `'` (counterclockwise) or `2` (double turn).
+  ///
+  /// The typographic apostrophe `’` and the prime `′` are taken as `'`.
   ///
   /// Throws an [ArgumentError] if the [move] is invalid.
   factory Move.parse(String move) {
@@ -21,7 +25,7 @@ final class Move {
 
     return switch (move.substring(1)) {
       '' => Move(color),
-      "'" => Move(color, inverted: true),
+      "'" || '’' || '′' => Move(color, inverted: true),
       '2' => Move(color, double: true),
       _ => throw ArgumentError.value(move, 'move', 'Invalid move'),
     };
@@ -119,7 +123,11 @@ final class Move {
   static final _random = Random();
 
   /// Inverts the [Move].
-  Move inverse() => double ? this : Move(color, inverted: !inverted);
+  Move inverse() => switch (this) {
+    Move(inverted: true) => Move(color),
+    Move(double: true) => this,
+    _ => Move(color, inverted: true),
+  };
 
   @override
   bool operator ==(Object other) =>

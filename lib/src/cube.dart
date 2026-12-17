@@ -148,60 +148,83 @@ final class Cube {
   bool get isSolved => this == solved;
 
   /// Creates a [Cube] from the your [definition] string U..R..F..D..L..B.
+  ///
+  /// Throws an [ArgumentError] if the [definition] doesn't have the letters
+  /// of 54 colors, or as [Cube.of] does.
   factory Cube.from(String definition) {
     if (definition.length != 54) {
-      throw ArgumentError('Invalid definition');
+      throw ArgumentError.value(definition, 'definition', 'Must have 54 letters');
     }
 
     return Cube.of([for (var i = 0; i < definition.length; i++) Color.of(definition[i])]);
   }
 
   /// Creates a [Cube] from the your [definition] colors U..R..F..D..L..B.
+  ///
+  /// The cube may be in any orientation: it's rotated until the [Color.up]
+  /// center is on the up face and the [Color.right] center is on the right
+  /// face.
+  ///
+  /// Throws an [ArgumentError] if the [definition] doesn't have 54 colors, or
+  /// if the centers of its faces aren't the ones of a cube: the six colors,
+  /// around the cube as in the solved one.
+  ///
+  /// Where the colors of a corner or of an edge are not the ones of a piece
+  /// of the cube, the cube gets a piece that it already has in another place.
+  /// So it is not ok: [verify] returns [CubeStatus.missingEdge] or
+  /// [CubeStatus.missingCorner], unless it finds a flipped edge before a
+  /// missing corner.
   factory Cube.of(List<Color> definition) {
     if (definition.length != 54) {
-      throw ArgumentError('Invalid definition');
+      throw ArgumentError('The definition must have 54 colors, but has ${definition.length}');
     }
 
     definition = Rotation.correctOrientation(definition);
 
-    final cp = List.filled(Corner.count, Corner.upRightFront);
+    for (var face = 0; face < Color.values.length; face++) {
+      if (definition[face * 9 + 4] != Color.values[face]) {
+        throw ArgumentError('The centers of the faces of the definition are not the ones of a cube');
+      }
+    }
+
+    // Null where the colors are not the ones of a piece.
+    final cp = List<Corner?>.filled(Corner.count, null);
     final co = List.filled(Corner.count, 0);
-    final ep = List.filled(Edge.count, Edge.upRight);
+    final ep = List<Edge?>.filled(Edge.count, null);
     final eo = List.filled(Edge.count, 0);
 
     for (var i = 0; i < Corner.count; i++) {
-      var ori = 0;
-      // get the colors of the cube at corner i, starting with U/D
-      for (; ori < 3; ori++) {
-        if (definition[_cornerFacelet[i][ori].index] == Color.up ||
-            definition[_cornerFacelet[i][ori].index] == Color.down) {
-          break;
-        }
-      }
+      final colors = [for (final facelet in _cornerFacelet[i]) definition[facelet.index]];
 
-      final a = definition[_cornerFacelet[i][(ori + 1) % 3].index];
-      final b = definition[_cornerFacelet[i][(ori + 2) % 3].index];
+      // The orientation of the corner is where its U or D color is.
+      final ori = colors.indexWhere((color) => color == Color.up || color == Color.down);
+
+      if (ori < 0) continue;
 
       for (var j = 0; j < Corner.count; j++) {
-        if (a == _cornerColor[j][1] && b == _cornerColor[j][2]) {
+        // The three colors, clockwise: a corner seen in a mirror is not one.
+        if (colors[ori] == _cornerColor[j][0] &&
+            colors[(ori + 1) % 3] == _cornerColor[j][1] &&
+            colors[(ori + 2) % 3] == _cornerColor[j][2]) {
           cp[i] = Corner.values[j];
-          co[i] = ori % 3;
+          co[i] = ori;
           break;
         }
       }
     }
 
     for (var i = 0; i < Edge.count; i++) {
+      final a = definition[_edgeFacelet[i][0].index];
+      final b = definition[_edgeFacelet[i][1].index];
+
       for (var j = 0; j < Edge.count; j++) {
-        if (definition[_edgeFacelet[i][0].index] == _edgeColor[j][0] &&
-            definition[_edgeFacelet[i][1].index] == _edgeColor[j][1]) {
+        if (a == _edgeColor[j][0] && b == _edgeColor[j][1]) {
           ep[i] = Edge.values[j];
           eo[i] = 0;
           break;
         }
 
-        if (definition[_edgeFacelet[i][0].index] == _edgeColor[j][1] &&
-            definition[_edgeFacelet[i][1].index] == _edgeColor[j][0]) {
+        if (a == _edgeColor[j][1] && b == _edgeColor[j][0]) {
           ep[i] = Edge.values[j];
           eo[i] = 1;
           break;
@@ -209,7 +232,12 @@ final class Cube {
       }
     }
 
-    return Cube._(cp: cp, co: co, ep: ep, eo: eo);
+    // A place without a piece gets one that another place has, or that all
+    // the other places without a piece get: the cube has it more than once.
+    final corner = cp.firstWhere((corner) => corner != null, orElse: () => Corner.upRightFront)!;
+    final edge = ep.firstWhere((edge) => edge != null, orElse: () => Edge.upRight)!;
+
+    return Cube._(cp: [for (final c in cp) c ?? corner], co: co, ep: [for (final e in ep) e ?? edge], eo: eo);
   }
 
   /// Creates a scrambled [Cube] after [n] random moves, using [random] as
@@ -219,12 +247,26 @@ final class Cube {
   }
 
   /// Creates a [Cube] instance from a [json] object, as returned by [toJson].
+  ///
+  /// Throws an [ArgumentError] if the [json] doesn't have the positions and
+  /// the orientations of the eight corners and of the twelve edges.
   factory Cube.fromJson(Map<String, dynamic> json) {
+    // A list of `length` integers from 0 to `max`.
+    List<int> read(String key, int length, int max) {
+      final value = json[key];
+
+      if (value is! List || value.length != length || value.any((item) => item is! int || item < 0 || item > max)) {
+        throw ArgumentError.value(value, key, 'Must be a list of $length integers from 0 to $max');
+      }
+
+      return List<int>.from(value);
+    }
+
     return Cube._(
-      cp: [for (final item in json['cp'] as List<dynamic>) Corner.values[item as int]],
-      co: [for (final item in json['co'] as List<dynamic>) item as int],
-      ep: [for (final item in json['ep'] as List<dynamic>) Edge.values[item as int]],
-      eo: [for (final item in json['eo'] as List<dynamic>) item as int],
+      cp: [for (final index in read('cp', Corner.count, Corner.count - 1)) Corner.values[index]],
+      co: read('co', Corner.count, 2),
+      ep: [for (final index in read('ep', Edge.count, Edge.count - 1)) Edge.values[index]],
+      eo: read('eo', Edge.count, 1),
     );
   }
 
@@ -493,7 +535,11 @@ final class Cube {
 
   /// Returns this cube with the corners oriented as the twist coordinate
   /// [value] says.
+  ///
+  /// Throws a [RangeError] if the [value] is not a coordinate.
   Cube twist(int value) {
+    RangeError.checkValueInInterval(value, 0, 2186, 'value');
+
     final co = List.of(_co);
     var twistParity = 0;
 
@@ -521,7 +567,11 @@ final class Cube {
 
   /// Returns this cube with the edges oriented as the flip coordinate [value]
   /// says.
+  ///
+  /// Throws a [RangeError] if the [value] is not a coordinate.
   Cube flip(int value) {
+    RangeError.checkValueInInterval(value, 0, 2047, 'value');
+
     final eo = List.of(_eo);
     var flipParity = 0;
 
@@ -568,39 +618,68 @@ final class Cube {
     return s % 2;
   }
 
-  /// The coordinate of the positions of the four edges of the middle layer,
-  /// from [Edge.frontRight] to [Edge.bottomRight]: from 0 to 11879.
-  int computeFrontRightToBottomRight() {
-    final edge = List.filled(4, Edge.upRight);
-    var a = 0, x = 0, b = 0;
+  /// The index of the permutation of [count] [pieces], whose indexes start at
+  /// [first]: the rotations that put them in order, as a number lower than
+  /// the factorial of [count].
+  ///
+  /// Throws a [StateError] unless the [pieces] are each of those pieces once,
+  /// which they are not in a cube with missing pieces: no rotation would put
+  /// them in order.
+  static int _permutationIndex<T extends Enum>(List<T> pieces, int first, int count) {
+    if (pieces.length != count) throw _missingPieces();
 
-    // compute the index a < (12 choose 4) and the permutation array.
-    for (var j = Edge.bottomRight.index; j >= Edge.upRight.index; j--) {
-      if (Edge.frontRight.index <= _ep[j].index && _ep[j].index <= Edge.bottomRight.index) {
-        a += _cnk(11 - j, x + 1);
-        edge[3 - x++] = _ep[j];
-      }
-    }
+    var b = 0;
 
-    // compute the index b < 4! for the permutation.
-    for (var j = 3; j > 0; j--) {
+    for (var j = count - 1; j > 0; j--) {
       var k = 0;
 
-      while (edge[j].index != j + 8) {
-        _rotateLeft(edge, 0, j);
+      while (pieces[j].index != first + j) {
+        // After j rotations, each of the pieces up to j has been at j.
+        if (k == j) throw _missingPieces();
+        _rotateLeft(pieces, 0, j);
         k++;
       }
 
       b = (j + 1) * b + k;
     }
 
-    return 24 * a + b;
+    if (pieces[0].index != first) throw _missingPieces();
+
+    return b;
+  }
+
+  static StateError _missingPieces() => StateError('The cube has missing or repeated pieces');
+
+  /// The coordinate of the positions of the four edges of the middle layer,
+  /// from [Edge.frontRight] to [Edge.bottomRight]: from 0 to 11879.
+  ///
+  /// Throws a [StateError] if the cube doesn't have each of those edges once.
+  int computeFrontRightToBottomRight() {
+    final edge = <Edge>[];
+    var a = 0;
+
+    // compute the index a < (12 choose 4) and the permutation array.
+    for (var j = Edge.bottomRight.index; j >= Edge.upRight.index; j--) {
+      if (Edge.frontRight.index <= _ep[j].index && _ep[j].index <= Edge.bottomRight.index) {
+        a += _cnk(11 - j, edge.length + 1);
+        edge.insert(0, _ep[j]);
+      }
+    }
+
+    // compute the index b < 4! for the permutation.
+    return 24 * a + _permutationIndex(edge, Edge.frontRight.index, 4);
   }
 
   /// Returns this cube with the edges placed as the coordinate [index] of
   /// [computeFrontRightToBottomRight] says, and the other edges in order.
+  ///
+  /// Throws a [RangeError] if the [index] is not a coordinate.
   Cube frontRightToBottomRight(int index) {
-    final ep = List.filled(Edge.count, Edge.upRight);
+    RangeError.checkValueInInterval(index, 0, 11879, 'index');
+
+    // The edge of the last place that the other edges may get, as a mark for
+    // the places that have none yet.
+    final ep = List.filled(Edge.count, Edge.downBottom);
 
     final sliceEdge = [
       Edge.frontRight, Edge.frontLeft, //
@@ -652,36 +731,32 @@ final class Cube {
 
   /// The coordinate of the positions of the six corners from
   /// [Corner.upRightFront] to [Corner.downLeftFront]: from 0 to 20159.
+  ///
+  /// Throws a [StateError] if the cube doesn't have each of those corners
+  /// once.
   int computeUpRightFrontToDownLeftFront() {
-    final corner = List.filled(6, Corner.upRightFront);
-    var a = 0, x = 0, b = 0;
+    final corner = <Corner>[];
+    var a = 0;
 
     // compute the index a < (8 choose 6) and the permutation array.
     for (var j = Corner.upRightFront.index; j <= Corner.downRightBottom.index; j++) {
       if (_cp[j].index <= Corner.downLeftFront.index) {
-        a += _cnk(j, x + 1);
-        corner[x++] = _cp[j];
+        a += _cnk(j, corner.length + 1);
+        corner.add(_cp[j]);
       }
     }
 
     // compute the index b < 6! for the permutation.
-    for (var j = 5; j > 0; j--) {
-      var k = 0;
-
-      while (corner[j].index != j) {
-        _rotateLeft(corner, 0, j);
-        k++;
-      }
-
-      b = (j + 1) * b + k;
-    }
-
-    return 720 * a + b;
+    return 720 * a + _permutationIndex(corner, Corner.upRightFront.index, 6);
   }
 
   /// Returns this cube with the corners placed as the coordinate [index] of
   /// [computeUpRightFrontToDownLeftFront] says, and the other corners in order.
+  ///
+  /// Throws a [RangeError] if the [index] is not a coordinate.
   Cube upRightFrontToDownLeftFront(int index) {
+    RangeError.checkValueInInterval(index, 0, 20159, 'index');
+
     final cp = List.filled(Corner.count, Corner.downRightBottom);
     final corner = [
       Corner.upRightFront, Corner.upFrontLeft, //
@@ -705,7 +780,7 @@ final class Cube {
 
     var x = 5;
 
-    // generate combination and set edges
+    // generate combination and set corners
     for (var j = Corner.downRightBottom.index; j >= 0; j--) {
       if (a - _cnk(j, x + 1) >= 0) {
         cp[j] = corner[x];
@@ -726,36 +801,31 @@ final class Cube {
 
   /// The coordinate of the positions of the six edges from [Edge.upRight] to
   /// [Edge.downFront]: from 0 to 665279.
+  ///
+  /// Throws a [StateError] if the cube doesn't have each of those edges once.
   int computeUpRightToDownFront() {
-    final edge = List.filled(6, Edge.upRight);
-    var a = 0, x = 0, b = 0;
+    final edge = <Edge>[];
+    var a = 0;
 
     // compute the index a < (12 choose 6) and the permutation array.
     for (var j = Edge.upRight.index; j <= Edge.bottomRight.index; j++) {
       if (_ep[j].index <= Edge.downFront.index) {
-        a += _cnk(j, x + 1);
-        edge[x++] = _ep[j];
+        a += _cnk(j, edge.length + 1);
+        edge.add(_ep[j]);
       }
     }
 
     // compute the index b < 6! for the permutation.
-    for (var j = 5; j > 0; j--) {
-      var k = 0;
-
-      while (edge[j].index != j) {
-        _rotateLeft(edge, 0, j);
-        k++;
-      }
-
-      b = (j + 1) * b + k;
-    }
-
-    return 720 * a + b;
+    return 720 * a + _permutationIndex(edge, Edge.upRight.index, 6);
   }
 
   /// Returns this cube with the edges placed as the coordinate [index] of
   /// [computeUpRightToDownFront] says, and the other edges in order.
+  ///
+  /// Throws a [RangeError] if the [index] is not a coordinate.
   Cube upRightToDownFront(int index) {
+    RangeError.checkValueInInterval(index, 0, 665279, 'index');
+
     final ep = List.filled(Edge.count, Edge.bottomRight);
 
     final edge = [
@@ -784,7 +854,7 @@ final class Cube {
       }
     }
 
-    // generate combination and set slice edges
+    // generate combination and set edges
     var x = 5;
 
     for (var j = Edge.bottomRight.index; j >= 0; j--) {
@@ -796,7 +866,7 @@ final class Cube {
 
     x = 0;
 
-    // set the remaining edges UR..DB
+    // set the remaining edges DL..BR
     for (var j = Edge.upRight.index; j <= Edge.bottomRight.index; j++) {
       if (ep[j] == Edge.bottomRight) {
         ep[j] = otherEdge[x++];
@@ -808,38 +878,33 @@ final class Cube {
 
   /// The coordinate of the positions of the three edges from [Edge.upRight]
   /// to [Edge.upLeft]: from 0 to 1319.
+  ///
+  /// Throws a [StateError] if the cube doesn't have each of those edges once.
   int computeUpRightToUpLeft() {
-    final edge = List.filled(3, Edge.upRight);
-    var a = 0, x = 0, b = 0;
+    final edge = <Edge>[];
+    var a = 0;
 
     // compute the index a < (12 choose 3) and the permutation array.
     for (var j = Edge.upRight.index; j <= Edge.bottomRight.index; j++) {
       if (_ep[j].index <= Edge.upLeft.index) {
-        a += _cnk(j, x + 1);
-        edge[x++] = _ep[j];
+        a += _cnk(j, edge.length + 1);
+        edge.add(_ep[j]);
       }
     }
 
     // compute the index b < 3! for the permutation.
-    for (var j = 2; j > 0; j--) {
-      var k = 0;
-
-      while (edge[j].index != j) {
-        _rotateLeft(edge, 0, j);
-        k++;
-      }
-
-      b = (j + 1) * b + k;
-    }
-
-    return 6 * a + b;
+    return 6 * a + _permutationIndex(edge, Edge.upRight.index, 3);
   }
 
   /// Returns this cube with the edges placed as the coordinate [index] of
   /// [computeUpRightToUpLeft] says.
   ///
   /// The other edges are all [Edge.bottomRight], so the cube is not valid.
+  ///
+  /// Throws a [RangeError] if the [index] is not a coordinate.
   Cube upRightToUpLeft(int index) {
+    RangeError.checkValueInInterval(index, 0, 1319, 'index');
+
     final ep = List.filled(Edge.count, Edge.bottomRight);
     final edge = [Edge.upRight, Edge.upFront, Edge.upLeft];
 
@@ -871,38 +936,33 @@ final class Cube {
 
   /// The coordinate of the positions of the three edges from [Edge.upBottom]
   /// to [Edge.downFront]: from 0 to 1319.
+  ///
+  /// Throws a [StateError] if the cube doesn't have each of those edges once.
   int computeUpBottomToDownFront() {
-    final edge = List.filled(3, Edge.upRight);
-    var a = 0, x = 0, b = 0;
+    final edge = <Edge>[];
+    var a = 0;
 
     // compute the index a < (12 choose 3) and the permutation array.
     for (var j = Edge.upRight.index; j <= Edge.bottomRight.index; j++) {
       if (Edge.upBottom.index <= _ep[j].index && _ep[j].index <= Edge.downFront.index) {
-        a += _cnk(j, x + 1);
-        edge[x++] = _ep[j];
+        a += _cnk(j, edge.length + 1);
+        edge.add(_ep[j]);
       }
     }
 
     // compute the index b < 3! for the permutation.
-    for (var j = 2; j > 0; j--) {
-      var k = 0;
-
-      while (edge[j].index != j + Edge.upBottom.index) {
-        _rotateLeft(edge, 0, j);
-        k++;
-      }
-
-      b = (j + 1) * b + k;
-    }
-
-    return 6 * a + b;
+    return 6 * a + _permutationIndex(edge, Edge.upBottom.index, 3);
   }
 
   /// Returns this cube with the edges placed as the coordinate [index] of
   /// [computeUpBottomToDownFront] says.
   ///
   /// The other edges are all [Edge.bottomRight], so the cube is not valid.
+  ///
+  /// Throws a [RangeError] if the [index] is not a coordinate.
   Cube upBottomToDownFront(int index) {
+    RangeError.checkValueInInterval(index, 0, 1319, 'index');
+
     final ep = List.filled(Edge.count, Edge.bottomRight);
     final edge = [Edge.upBottom, Edge.downRight, Edge.downFront];
 
@@ -933,29 +993,20 @@ final class Cube {
   }
 
   /// The coordinate of the permutation of the eight corners: from 0 to 40319.
+  ///
+  /// Throws a [StateError] if the cube doesn't have each corner once.
   int computeUpRightFrontToDownLeftBottom() {
-    final perm = List.of(_cp);
-    var b = 0;
-
     // compute the index b < 8! for the permutation
-    for (var j = 7; j > 0; j--) {
-      var k = 0;
-
-      while (perm[j].index != j) {
-        _rotateLeft(perm, 0, j);
-        k++;
-      }
-
-      b = (j + 1) * b + k;
-    }
-
-    return b;
+    return _permutationIndex(List.of(_cp), Corner.upRightFront.index, Corner.count);
   }
 
   /// Returns this cube with the corners placed as the coordinate [index] of
   /// [computeUpRightFrontToDownLeftBottom] says.
+  ///
+  /// Throws a [RangeError] if the [index] is not a coordinate.
   Cube upRightFrontToDownLeftBottom(int index) {
-    final cp = List.of(_cp);
+    RangeError.checkValueInInterval(index, 0, 40319, 'index');
+
     final perm = List.of(Corner.values);
 
     for (var j = 1; j < 8; j++) {
@@ -967,40 +1018,25 @@ final class Cube {
       }
     }
 
-    var x = 7;
-
-    for (var j = 7; j >= 0; j--) {
-      cp[j] = perm[x--];
-    }
-
-    return Cube._(cp: cp, co: _co, ep: _ep, eo: _eo);
+    return Cube._(cp: perm, co: _co, ep: _ep, eo: _eo);
   }
 
   /// The coordinate of the permutation of the twelve edges: from 0 to
   /// 479001599.
+  ///
+  /// Throws a [StateError] if the cube doesn't have each edge once.
   int computeUpRightToBottomRight() {
-    final perm = List.of(_ep);
-    var b = 0;
-
     // compute the index b < 12! for the permutation
-    for (var j = 11; j > 0; j--) {
-      var k = 0;
-
-      while (perm[j].index != j) {
-        _rotateLeft(perm, 0, j);
-        k++;
-      }
-
-      b = (j + 1) * b + k;
-    }
-
-    return b;
+    return _permutationIndex(List.of(_ep), Edge.upRight.index, Edge.count);
   }
 
   /// Returns this cube with the edges placed as the coordinate [index] of
   /// [computeUpRightToBottomRight] says.
+  ///
+  /// Throws a [RangeError] if the [index] is not a coordinate.
   Cube upRightToBottomRight(int index) {
-    final ep = List.of(_ep);
+    RangeError.checkValueInInterval(index, 0, 479001599, 'index');
+
     final perm = List.of(Edge.values);
 
     for (var j = 1; j < 12; j++) {
@@ -1012,13 +1048,7 @@ final class Cube {
       }
     }
 
-    var x = 11;
-
-    for (var j = 11; j >= 0; j--) {
-      ep[j] = perm[x--];
-    }
-
-    return Cube._(cp: _cp, co: _co, ep: ep, eo: _eo);
+    return Cube._(cp: _cp, co: _co, ep: perm, eo: _eo);
   }
 
   /// Verifies if the [Cube] has invalid facelet positions.

@@ -10,22 +10,25 @@ import 'package:cuber/src/move.dart';
 /// Two algorithms are equal if they have the same moves, in the same order.
 final class Algorithm with ListMixin<Move> {
   /// Creates an instance of [Algorithm] class.
+  ///
+  /// The list of [moves] is not copied, so it must not be changed afterwards.
   const Algorithm({List<Move> moves = const []}) : _moves = moves;
 
   /// Parses an [Algorithm] from [String].
   ///
-  /// Spaces, parentheses and brackets are ignored.
+  /// Whitespace, parentheses and brackets are ignored.
   /// Throws an [ArgumentError] if the [text] has an invalid move.
   factory Algorithm.parse(String text) {
-    const ignoredChars = ' ()[]';
+    const ignoredChars = '()[]';
+    const modifiers = "'’′2";
     final moves = <Move>[];
 
     for (var i = 0; i < text.length; i++) {
       final c = text[i];
 
-      if (ignoredChars.contains(c)) continue;
+      if (c.trim().isEmpty || ignoredChars.contains(c)) continue;
 
-      if (i + 1 < text.length && (text[i + 1] == "'" || text[i + 1] == '2')) {
+      if (i + 1 < text.length && modifiers.contains(text[i + 1])) {
         moves.add(Move.parse(c + text[++i]));
       } else {
         moves.add(Move.parse(c));

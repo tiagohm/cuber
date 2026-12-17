@@ -1164,6 +1164,8 @@ final class Cube {
 
   /// Returns the patternized [Cube]
   /// to solve the pattern from this cube to [to] cube.
+  ///
+  /// Its solution is the one that [solveTo] returns.
   Cube patternize(Cube to) {
     return to.inverse().multiply(this);
   }
@@ -1185,6 +1187,29 @@ final class Cube {
     Duration timeout = Solver.defaultTimeout,
   }) {
     return solver.solve(this, maxDepth: maxDepth, timeout: timeout);
+  }
+
+  /// Returns the [Solution] that takes this cube to the [to] cube, instead of
+  /// to the [solved] one, using the [solver] algorithm, or `null` if the
+  /// [timeout] is exceeded or there is none.
+  ///
+  /// It is the solution of the cube that [patternize] gives. So it is
+  /// [Solution.empty] if the cubes are equal, and the cubes don't have to be
+  /// ok, as long as the moves of the cube take one to the other.
+  Solution? solveTo(
+    Cube to, {
+    Solver solver = kociemba,
+    int maxDepth = Solver.defaultMaxDepth,
+    Duration timeout = Solver.defaultTimeout,
+  }) {
+    return patternize(to).solve(solver: solver, maxDepth: maxDepth, timeout: timeout);
+  }
+
+  /// Gets the [Solution]s that take this cube to the [to] cube, as [solveTo],
+  /// as much as possible using the [solver] algorithm until the minimum number
+  /// of moves is reached or the [timeout] is exceeded.
+  Stream<Solution> solveDeeplyTo(Cube to, {Solver solver = kociemba, Duration timeout = Solver.defaultTimeout}) {
+    return patternize(to).solveDeeply(solver: solver, timeout: timeout);
   }
 
   /// Generates an SVG image of the [Cube].

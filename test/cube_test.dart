@@ -1022,6 +1022,88 @@ void main() {
     expect(from.patternize(Cube.solved), from);
   });
 
+  test('solveTo gives the moves from a cube to another', () {
+    const solved = Cube.solved;
+    final from = Cube.from('UUFLUFBULDLRURUUFBUBBFFLDBRFDBLDRDRRFDLBLDFBRURLFBRDDL');
+    final to = Cube.from('RRRUUFRLBLDFRRDULLUBDBFUULLRUFFDFLLDBFBRLUURFDDDBBBFDB');
+
+    final solution = from.solveTo(to)!;
+    expect(solution.algorithm.apply(from), to);
+    expect(solution, from.patternize(to).solve());
+    expect(to.solveTo(from)!.algorithm.apply(to), from);
+    expect(from.solveTo(solved), from.solve());
+    expect(from.solveTo(from), Solution.empty);
+
+    // With the limits of a solution.
+    expect(from.solveTo(to, maxDepth: 20)!.length, lessThanOrEqualTo(20));
+    expect(from.solveTo(to, maxDepth: 20)!.algorithm.apply(from), to);
+    expect(from.solveTo(to, maxDepth: 5), isNull);
+    expect(from.solveTo(to, timeout: Duration.zero), isNull);
+  });
+
+  test('solveTo gives a scramble for the case that an algorithm solves', () {
+    const solved = Cube.solved;
+
+    // The T permutation and Sune, of the last layer.
+    for (final text in ["R U R' U' R' F R2 U' R' U' R U R' F'", "R U R' U R U2 R'"]) {
+      final algorithm = Algorithm.parse(text);
+      final caseOf = algorithm.inverse().apply(solved);
+      final scramble = solved.solveTo(caseOf)!.algorithm;
+
+      expect(caseOf, algorithm.apply(solved).inverse());
+      expect(scramble.apply(solved), caseOf);
+      expect(algorithm.apply(scramble.apply(solved)), solved);
+    }
+
+    final sune = Algorithm.parse("R U R' U R U2 R'");
+    expect(solved.solveTo(sune.inverse().apply(solved)).toString(), "R U2 R' U' R U' R'");
+  });
+
+  test('solveTo takes cubes that are not ok, where the moves take one to the other', () {
+    // A flipped edge, which no move unflips.
+    final flipped = Cube.fromJson({
+      ...Cube.solved.toJson(),
+      'eo': [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    });
+    // A twisted corner.
+    final twisted = Cube.fromJson({
+      ...Cube.solved.toJson(),
+      'co': [2, 0, 0, 0, 0, 0, 0, 0],
+    });
+
+    for (final cube in [flipped, twisted]) {
+      final to = Algorithm.parse("R U2 F' L D B2").apply(cube);
+
+      expect(cube.isOk, false);
+      expect(to.isOk, false);
+      expect(cube.solveTo(cube.move(Move.right)).toString(), 'R');
+      expect(cube.solveTo(to)!.algorithm.apply(cube), to);
+      expect(cube.solveTo(cube), Solution.empty);
+
+      // Not to the solved cube, nor from it.
+      expect(cube.solveTo(Cube.solved), isNull);
+      expect(Cube.solved.solveTo(cube), isNull);
+    }
+
+    expect(flipped.solveTo(twisted), isNull);
+  });
+
+  test('solveDeeplyTo gives the moves from a cube to another', () async {
+    final from = Cube.from('UUFLUFBULDLRURUUFBUBBFFLDBRFDBLDRDRRFDLBLDFBRURLFBRDDL');
+    final to = Cube.from('RRRUUFRLBLDFRRDULLUBDBFUULLRUFFDFLLDBFBRLUURFDDDBBBFDB');
+    final solutions = await from.solveDeeplyTo(to, timeout: const Duration(seconds: 2)).take(2).toList();
+
+    expect(solutions, isNotEmpty);
+    expect(solutions.first, from.solveTo(to));
+
+    for (final solution in solutions) {
+      expect(solution.algorithm.apply(from), to);
+    }
+
+    expect(await from.solveDeeplyTo(from).toList(), isEmpty);
+    expect(await from.solveDeeplyTo(to, timeout: Duration.zero).toList(), isEmpty);
+  });
+
   test('the timeout of a solution is not exceeded', () {
     // In less than 18 moves, there is no solution to find in this time.
     final cube = Cube.from('BLRRULDLRFDDBRFLFRFFUBFULRDBBFUDRFRBLDRULDUFUBBDDBLUUL');

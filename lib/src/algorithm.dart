@@ -80,6 +80,10 @@ final class Algorithm with ListMixin<Move> {
   /// The [Algorithm]'s moves.
   List<Move> get moves => List.unmodifiable(_moves);
 
+  /// Returns the [Algorithm] that undoes this one: its moves inverted, from
+  /// the last one to the first one.
+  Algorithm inverse() => Algorithm(moves: [for (final move in _moves.reversed) move.inverse()]);
+
   /// Applies [n] times the [Algorithm] to [cube].
   Cube apply(Cube cube, {int n = 1, void Function(Cube cube, Move move, int step, int total)? onProgress}) {
     final total = length * n;

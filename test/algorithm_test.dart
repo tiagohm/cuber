@@ -67,6 +67,24 @@ void main() {
     expect(Algorithm.empty.apply(Cube.checkerboard), Cube.checkerboard);
   });
 
+  test('inverse', () {
+    expect(sexyMove.inverse().toString(), "U R U' R'");
+    expect(sexyMove.inverse().inverse(), sexyMove);
+    expect(Algorithm.parse('R2 U').inverse().toString(), "U' R2");
+    expect(Algorithm.empty.inverse(), Algorithm.empty);
+
+    final scramble = Algorithm.scramble(random: Random(5));
+
+    for (final cube in [Cube.solved, Cube.checkerboard]) {
+      expect(scramble.inverse().apply(scramble.apply(cube)), cube);
+      expect(scramble.apply(scramble.inverse().apply(cube)), cube);
+    }
+
+    // The algorithm is not changed, and its inverse is not to be changed.
+    expect(sexyMove.toString(), "R U R' U'");
+    expect(() => sexyMove.inverse().add(Move.left), throwsUnsupportedError);
+  });
+
   test('apply reports the progress', () {
     final steps = <String>[];
 

@@ -105,14 +105,29 @@ application, run it in another isolate, with `Isolate.run` or Flutter's
 
 ### From a cube to another
 
-`patternize` gives the cube whose solution takes a cube to another one, instead
-of to the solved cube:
+`solveTo` finds the moves that take a cube to another one, instead of to the
+solved cube, and `solveDeeplyTo` finds shorter and shorter ones:
 
 ```dart
 final from = Cube.from('UUFLUFBULDLRURUUFBUBBFFLDBRFDBLDRDRRFDLBLDFBRURLFBRDDL');
 final to = Cube.from('RRRUUFRLBLDFRRDULLUBDBFUULLRUFFDFLLDBFBRLUURFDDDBBBFDB');
-final solution = from.patternize(to).solve();
+final solution = from.solveTo(to, maxDepth: 20);
 ```
+
+From the solved cube, that is a scramble for a case, like the one that an
+algorithm solves:
+
+```dart
+// The case of the last layer that Sune solves.
+final sune = Algorithm.parse("R U R' U R U2 R'");
+final suneCase = sune.inverse().apply(Cube.solved);
+
+final scramble = Cube.solved.solveTo(suneCase);
+print(scramble); // R U2 R' U' R U' R'
+```
+
+The same cubes always give the same moves. They are the solution of the cube
+that `from.patternize(to)` gives.
 
 ### JSON and SVG
 

@@ -4,9 +4,6 @@ import 'dart:math';
 import 'package:cuber/cuber.dart';
 import 'package:test/test.dart';
 
-/// Whether the tests are running in a browser.
-const _isWeb = bool.fromEnvironment('dart.library.js_interop');
-
 void main() {
   test('solved cube instance is ok', () {
     const cube = Cube.solved;
@@ -460,12 +457,10 @@ void main() {
       "R' B U2 B2 U R2 D2 R2 F U2 D' B2 R' U F2 U' F2 U'",
     ];
 
-    // The last one takes about 10 seconds on the VM, and longer in browsers.
-    const count = _isWeb ? 3 : 4;
-
+    // The last one takes some seconds, and the search goes on after it.
     expect(
-      cube.solveDeeply(timeout: const Duration(seconds: 90)).take(count).map((s) => '$s'),
-      emitsInOrder([...solutions.take(count), emitsDone]),
+      cube.solveDeeply(timeout: const Duration(seconds: 90)).take(solutions.length).map((s) => '$s'),
+      emitsInOrder([...solutions, emitsDone]),
     );
   });
 

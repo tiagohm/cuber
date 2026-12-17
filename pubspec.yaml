@@ -19,3 +19,8 @@ environment:
 dev_dependencies:
   lints: ^6.1.0
   test: ^1.26.0
+
+# The tables of the algorithm are megabytes of Base64, where `dart pub publish`
+# finds what looks like a secret.
+false_secrets:
+  - /lib/src/tables/*_table.dart

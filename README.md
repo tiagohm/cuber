@@ -16,8 +16,9 @@ solving the Rubik's Cube, inspired by the C implementations of
 
 - **No dependencies**: works anywhere Dart runs — the Dart VM, Flutter (mobile
   and desktop), and the web.
-- **Fast**: the tables of the algorithm are precomputed, so a solution of at
-  most 25 moves is found in a fraction of a second, without any setup.
+- **Fast**: a solution of at most 25 moves takes a few tens of milliseconds.
+  The tables of the algorithm are precomputed, so there is no setup to wait
+  for.
 - **Shorter solutions on demand**: a stream gives shorter and shorter
   solutions for as long as you let it search.
 - **More than solving**: moves, algorithms, scrambles, patterns, validation,
@@ -164,6 +165,25 @@ So, for example, the definition of a solved cube is
 A solution is a list of moves: the letter of the face to turn clockwise,
 followed by `'` if it's turned counterclockwise or by `2` if it's turned twice.
 
+## Performance
+
+For 200 random cubes, compiled ahead of time (`dart compile exe`) with Dart
+3.14 on an Intel Core i5-6500T:
+
+| Solution                         | Time per cube | Moves, on average |
+| -------------------------------- | ------------: | ----------------: |
+| Of at most 25 moves, the default |         22 ms |              20.7 |
+| Of at most 21 moves              |         47 ms |              20.5 |
+
+A lower `maxDepth` takes the search much further: a solution of 18 moves took
+3.7 seconds for the cube of the example. In a Chromium browser, compiled to
+JavaScript or to WebAssembly, the times were about 30% longer.
+
+The tables of the algorithm take 6 MB of the package and of a compiled program.
+They are decoded when the first cube is solved, which took 12 ms there, and
+from 50 to 80 ms in the browser, and then take 4.4 MB of memory. Numbers change
+with the machine and the cubes.
+
 ## Development
 
 ```sh
@@ -175,7 +195,20 @@ dart test -p chrome                # web, JavaScript
 dart test -p chrome -c dart2wasm   # web, WebAssembly
 ```
 
-The files in `lib/src/tables` are the precomputed tables of the algorithm.
+The benchmark is meant to run compiled ahead of time:
+
+```sh
+dart compile exe benchmark/solve_benchmark.dart -o build/bench.exe && build/bench.exe
+```
+
+The tables of the algorithm in `lib/src/tables` are generated, and never edited
+by hand. The tool computes them from the moves of the cube, and with `check` it
+compares them with the ones of the package:
+
+```sh
+dart run tool/generate_tables.dart && dart format lib/src/tables
+dart run tool/generate_tables.dart check
+```
 
 ## License
 

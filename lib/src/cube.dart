@@ -1114,43 +1114,52 @@ final class Cube {
 
   /// Turns a face of the [Cube] applying a [move].
   Cube move(Move move) {
-    final type = move.color.index * 3;
-    final power = switch (move) {
-      Move(inverted: true) => 2,
-      Move(double: true) => 1,
-      _ => 0,
+    final quarterTurns = switch (move) {
+      Move(inverted: true) => 3,
+      Move(double: true) => 2,
+      _ => 1,
     };
-    return _move(type + power);
+
+    return _turn(_turns[move.color.index * 3 + quarterTurns - 1]);
   }
 
-  Cube _move(int move) {
-    final type = move ~/ 3;
-    final power = move % 3;
+  /// The solved cube after one, two and three quarter turns of each face, in
+  /// the order of the colors.
+  static final List<Cube> _turns = [for (var face = 0; face < Color.values.length; face++) ..._turnsOf(face)];
 
-    var cube = this;
+  static List<Cube> _turnsOf(int face) {
+    final one = Cube._(
+      cp: [for (final corner in cornerMoveTable[face]) Corner.values[corner[0]]],
+      co: [for (final corner in cornerMoveTable[face]) corner[1]],
+      ep: [for (final edge in edgeMoveTable[face]) Edge.values[edge[0]]],
+      eo: [for (final edge in edgeMoveTable[face]) edge[1]],
+    );
+    final two = one._turn(one);
 
-    for (var i = 0; i <= power; ++i) {
-      final cp = List.filled(Corner.count, Corner.upRightFront);
-      final co = List.filled(Corner.count, 0);
-      final ep = List.filled(Edge.count, Edge.upRight);
-      final eo = List.filled(Edge.count, 0);
+    return [one, two, two._turn(one)];
+  }
 
-      for (var k = 0; k < Corner.count; k++) {
-        final m = cornerMoveTable[type][k];
-        cp[k] = cube._cp[m[0]];
-        co[k] = (m[1] + cube._co[m[0]]) % 3;
-      }
+  /// Returns this cube after the turn that takes the solved cube to [turn]:
+  /// its multiplication by [turn], without the cases of the mirrored cubes.
+  Cube _turn(Cube turn) {
+    final cp = List.filled(Corner.count, Corner.upRightFront);
+    final co = List.filled(Corner.count, 0);
+    final ep = List.filled(Edge.count, Edge.upRight);
+    final eo = List.filled(Edge.count, 0);
 
-      for (var k = 0; k < Edge.count; k++) {
-        final m = edgeMoveTable[type][k];
-        ep[k] = cube._ep[m[0]];
-        eo[k] = (m[1] + cube._eo[m[0]]) % 2;
-      }
-
-      cube = Cube._(cp: cp, co: co, ep: ep, eo: eo);
+    for (var k = 0; k < Corner.count; k++) {
+      final from = turn._cp[k].index;
+      cp[k] = _cp[from];
+      co[k] = (turn._co[k] + _co[from]) % 3;
     }
 
-    return cube;
+    for (var k = 0; k < Edge.count; k++) {
+      final from = turn._ep[k].index;
+      ep[k] = _ep[from];
+      eo[k] = (turn._eo[k] + _eo[from]) % 2;
+    }
+
+    return Cube._(cp: cp, co: co, ep: ep, eo: eo);
   }
 
   /// Returns the patternized [Cube]

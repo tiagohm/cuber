@@ -85,12 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - compiler: dart2js
-          # Compiling the tables to WebAssembly takes minutes for each test
-          # file, so only the main one runs.
-          - compiler: dart2wasm
-            tests: test/cube_test.dart
+        compiler: [dart2js, dart2wasm]
     steps:
       - uses: actions/checkout@v7
       - uses: dart-lang/setup-dart@v1
@@ -99,4 +94,4 @@ jobs:
         run: dart pub get
 
       - name: Run tests
-        run: dart test --platform chrome --compiler ${{ matrix.compiler }} ${{ matrix.tests }}
+        run: dart test --platform chrome --compiler ${{ matrix.compiler }}
